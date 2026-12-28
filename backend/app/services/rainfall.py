@@ -100,7 +100,7 @@ def analyse_rainfall_csv(raw_csv: str) -> dict[str, Any]:
 
         if timestamp in seen_timestamps:
             raise RainfallCSVError(
-                f"Row {row_number}: duplicate timestamp {timestamp.isoformat()}. "
+                f"Duplicate timestamps found at row {row_number}: {timestamp.isoformat()}. "
                 "Resolve duplicate timestamps before analysis."
             )
         seen_timestamps.add(timestamp)
