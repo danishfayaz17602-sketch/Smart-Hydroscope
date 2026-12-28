@@ -6,7 +6,6 @@ import io
 import math
 import statistics
 from collections import Counter
-from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from typing import Any
 
@@ -19,19 +18,20 @@ class RainfallCSVError(ValueError):
     """Raised when rainfall CSV data cannot be safely interpreted."""
 
 
-@dataclass(frozen=True)
-class RainfallPoint:
-    timestamp: str
-    rainfall_mm: float
-
-
 def _parse_timestamp(value: str, row_number: int) -> datetime:
+    """Parse an ISO-8601 timestamp and require an explicit timezone."""
     try:
-        normalized = value.strip().replace("Z", "+00:00")
-        return datetime.fromisoformat(normalized)
+        normalized = value.strip()
+        if normalized.endswith(("Z", "z")):
+            normalized = normalized[:-1] + "+00:00"
+        parsed = datetime.fromisoformat(normalized)
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            raise ValueError("timezone is required")
+        return parsed
     except (TypeError, ValueError) as exc:
         raise RainfallCSVError(
-            f"Row {row_number}: timestamp must be ISO 8601, for example 2026-06-01T00:00:00Z"
+            f"Row {row_number}: timestamp must be ISO 8601 with a timezone, "
+            "for example 2026-06-01T00:00:00Z"
         ) from exc
 
 
@@ -40,8 +40,9 @@ def analyse_rainfall_csv(raw_csv: str) -> dict[str, Any]:
 
     Required headers are timestamp and rainfall_mm. Each rainfall value must
     represent precipitation accumulated over that observation interval, not
-    an instantaneous intensity. Rows with blank rainfall values are counted
-    as missing and excluded from statistics.
+    an instantaneous intensity. Blank rainfall cells are counted as missing
+    and excluded from rainfall statistics, but their timestamps are retained
+    for interval and gap analysis.
     """
     if not raw_csv.strip():
         raise RainfallCSVError("CSV file is empty")
@@ -50,7 +51,22 @@ def analyse_rainfall_csv(raw_csv: str) -> dict[str, Any]:
     if not reader.fieldnames:
         raise RainfallCSVError("CSV header row is missing")
 
-    normalized_headers = {name.strip().lower(): name for name in reader.fieldnames if name}
+    normalized_names = [name.strip().lower() if name else "" for name in reader.fieldnames]
+    header_counts = Counter(normalized_names)
+    duplicate_required = [
+        name for name in REQUIRED_COLUMNS if header_counts[name] > 1
+    ]
+    if duplicate_required:
+        raise RainfallCSVError(
+            "CSV contains duplicate required column headers: "
+            + ", ".join(sorted(duplicate_required))
+        )
+
+    normalized_headers = {
+        normalized: original
+        for normalized, original in zip(normalized_names, reader.fieldnames)
+        if normalized
+    }
     missing_columns = REQUIRED_COLUMNS - set(normalized_headers)
     if missing_columns:
         raise RainfallCSVError(
@@ -58,17 +74,37 @@ def analyse_rainfall_csv(raw_csv: str) -> dict[str, Any]:
         )
 
     points: list[tuple[datetime, float]] = []
+    all_timestamps: list[datetime] = []
+    seen_timestamps: set[datetime] = set()
     missing_rainfall_rows = 0
     parsed_rows = 0
 
     for row_number, row in enumerate(reader, start=2):
+        if row is None:
+            continue
+        if not any(value and value.strip() for value in row.values() if isinstance(value, str)):
+            continue
+
         parsed_rows += 1
         if parsed_rows > MAX_ROWS:
             raise RainfallCSVError(f"CSV exceeds the {MAX_ROWS:,}-row limit")
 
+        if None in row and any(value and value.strip() for value in (row[None] or [])):
+            raise RainfallCSVError(
+                f"Row {row_number}: found more values than there are CSV headers"
+            )
+
         timestamp_text = row.get(normalized_headers["timestamp"], "")
         rainfall_text = row.get(normalized_headers["rainfall_mm"], "")
         timestamp = _parse_timestamp(timestamp_text or "", row_number)
+
+        if timestamp in seen_timestamps:
+            raise RainfallCSVError(
+                f"Row {row_number}: duplicate timestamp {timestamp.isoformat()}. "
+                "Resolve duplicate timestamps before analysis."
+            )
+        seen_timestamps.add(timestamp)
+        all_timestamps.append(timestamp)
 
         if rainfall_text is None or not rainfall_text.strip():
             missing_rainfall_rows += 1
@@ -91,25 +127,15 @@ def analyse_rainfall_csv(raw_csv: str) -> dict[str, Any]:
         raise RainfallCSVError("No valid rainfall observations were found")
 
     points.sort(key=lambda item: item[0])
-    timestamp_counts = Counter(timestamp for timestamp, _ in points)
-    duplicate_timestamps = sorted(
-        timestamp.isoformat() for timestamp, count in timestamp_counts.items() if count > 1
-    )
-    if duplicate_timestamps:
-        preview = ", ".join(duplicate_timestamps[:3])
-        suffix = "…" if len(duplicate_timestamps) > 3 else ""
-        raise RainfallCSVError(
-            f"Duplicate timestamps found ({len(duplicate_timestamps)}): {preview}{suffix}. "
-            "Resolve duplicates before analysis."
-        )
-
-    timestamps = [timestamp for timestamp, _ in points]
+    all_timestamps.sort()
     values = [rainfall for _, rainfall in points]
     deltas_minutes = [
-        (timestamps[index] - timestamps[index - 1]).total_seconds() / 60
-        for index in range(1, len(timestamps))
+        (all_timestamps[index] - all_timestamps[index - 1]).total_seconds() / 60
+        for index in range(1, len(all_timestamps))
     ]
-    inferred_interval = statistics.median(deltas_minutes) if deltas_minutes else None
+    inferred_interval = (
+        statistics.median(deltas_minutes) if deltas_minutes else None
+    )
     gap_count = 0
     irregular_interval_count = 0
 
@@ -125,13 +151,18 @@ def analyse_rainfall_csv(raw_csv: str) -> dict[str, Any]:
         day = timestamp.date()
         daily_totals[day] = daily_totals.get(day, 0.0) + rainfall
 
+    timestamp_counts = Counter(all_timestamps)
+    duplicate_timestamp_count = sum(
+        count - 1 for count in timestamp_counts.values() if count > 1
+    )
+
     return {
         "observation_count": len(points),
         "source_row_count": parsed_rows,
         "missing_rainfall_rows": missing_rainfall_rows,
-        "duplicate_timestamp_count": 0,
-        "start_timestamp": timestamps[0].isoformat(),
-        "end_timestamp": timestamps[-1].isoformat(),
+        "duplicate_timestamp_count": duplicate_timestamp_count,
+        "start_timestamp": all_timestamps[0].isoformat(),
+        "end_timestamp": all_timestamps[-1].isoformat(),
         "total_rainfall_mm": sum(values),
         "mean_interval_rainfall_mm": statistics.mean(values),
         "maximum_interval_rainfall_mm": max(values),
@@ -149,9 +180,9 @@ def analyse_rainfall_csv(raw_csv: str) -> dict[str, Any]:
         ],
         "quality_notes": [
             "Rainfall values are treated as accumulated depth per observation interval (mm).",
-            "Blank rainfall cells are excluded from totals and summary statistics.",
+            "Blank rainfall cells are excluded from rainfall totals but their timestamps are retained for interval checks.",
             "Duplicate timestamps are rejected; correct them in the source CSV and upload again.",
             "A detected time gap does not imply zero rainfall during the missing period.",
-            "Daily totals group observations by the calendar date written in each timestamp.",
+            "Timestamps must include a timezone; daily totals use the calendar date in each timestamp's stated timezone.",
         ],
     }
