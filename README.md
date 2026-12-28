@@ -5,7 +5,18 @@ HydroScope is a geospatial water-resources analytics platform. The platform prov
 
 > **Engineering status:** MVP / decision-support prototype. Results are not a substitute for a validated hydrologic or hydraulic study, official flood warning, or professional engineering judgement.
 
-## Implemented in MVP 0.1
+## Implemented capabilities
+
+- Rainfall ingestion, quality control and daily aggregation.
+- SCS-CN event runoff depth and runoff-volume calculation.
+- DEM conditioning, D8 routing, flow accumulation and pour-point watershed delineation.
+- Event direct-runoff hydrograph using cumulative SCS-CN excess rainfall and a tabulated NRCS dimensionless unit hydrograph.
+- Deterministic rainfall-depth sensitivity scenarios with peak-discharge and runoff-volume comparison.
+- Interactive React dashboard with map, rainfall charts, hydrograph chart, scenario table and JSON export.
+
+## Historical milestone notes
+
+The following capabilities were introduced in earlier milestones:
 
 - SCS Curve Number (SCS-CN) event runoff depth calculation with configurable initial-abstraction ratio.
 - Unit-aware runoff-volume calculation from catchment area.
@@ -112,6 +123,8 @@ The GitHub Actions workflow runs both checks on pushes and pull requests to `mai
 - `GET /api/v1/rainfall/sample.csv` — download the bundled sample CSV.
 - `POST /api/v1/gis/dem/watershed` — multipart GeoTIFF upload with WGS84 outlet coordinates and optional snap distance (query parameters).
 - `GET /api/v1/gis/dem/demo` — delineate a watershed from a generated synthetic DEM.
+- `POST /api/v1/hydrology/hydrograph` — generate a direct-runoff hydrograph from regularly spaced interval rainfall.
+- `POST /api/v1/hydrology/scenarios` — compare rainfall-depth multipliers using the same hydrologic parameters.
 
 ## Hydrology method and units
 
@@ -173,7 +186,7 @@ docker-compose.yml        Local frontend, API, and PostGIS services
 3. DEM conditioning, D8 flow direction/accumulation, pour-point snapping, and GeoTIFF watershed delineation (implemented in MVP 0.2).
 4. Hydrograph generation with documented unit hydrograph/model assumptions.
 5. Calibration/validation workflows and uncertainty reporting.
-6. Flood scenario analysis with suitable hydraulic modelling and clear limitations.
+6. Rainfall-depth sensitivity scenarios (implemented in MVP 0.3); two-dimensional flood extent and water-level simulation remain future work requiring a validated hydraulic model and terrain/roughness/boundary data.
 
 ## Contributing
 
@@ -202,3 +215,24 @@ Upload a single-band GeoTIFF DEM (`.tif` or `.tiff`) in a projected CRS using me
 The current implementation uses Priority-Flood depression filling and D8 steepest-descent routing. It is designed as a transparent, bounded prototype: uploads are limited to 50 MB and 500,000 cells. DEM nodata edges, resolution, vertical accuracy, projection, outlet placement, and conditioning choices can materially affect the delineated basin.
 
 The **Run synthetic DEM demo** control generates a small artificial terrain raster and runs the same processing pipeline. Its output is explicitly labelled synthetic and must not be used as a real watershed boundary. DEM delineation is not a flood forecast; compare results against authoritative topographic data and mapped hydrography before engineering use.
+
+
+
+## Hydrograph and scenario workflow
+
+1. Load the synthetic rainfall example or upload a CSV with timezone-aware, regularly spaced interval rainfall depths.
+2. Confirm that the rainfall quality panel reports no missing values or time gaps. The hydrograph service rejects irregular timestamps rather than silently filling them.
+3. Enter catchment area (km²), a defensible catchment Curve Number, and time of concentration (hours).
+4. Generate the direct-runoff hydrograph and rainfall sensitivity table.
+5. Export the combined analysis as JSON for reproducibility.
+
+The hydrograph method differences cumulative SCS-CN runoff at each rainfall interval to estimate incremental effective rainfall, then convolves those increments with a tabulated NRCS dimensionless unit hydrograph. Lag is approximated as 0.6 times time of concentration. The model does not include baseflow, channel routing, spatial rainfall variation, reservoir operations, hydraulic backwater, or floodplain inundation.
+
+Rainfall multipliers in the scenario tool are deterministic sensitivity cases. They are not annual exceedance probabilities, return-period storms, climate projections, or official warnings. Do not use this simplified model alone to size structures or issue public safety decisions.
+
+## Runtime and deployment notes
+
+- The API is stateless. The PostGIS service in Compose is a local database foundation only; no analysis persistence or account system is implemented.
+- Map tiles are provided by OpenStreetMap's public tile service. Respect its tile usage policy; use a suitable tile provider for sustained production traffic.
+- No public production URL is configured in this repository. Deploy the Compose stack behind HTTPS and a managed secret store before sharing it publicly.
+- Replace local development passwords and restrict database/API exposure before any deployment outside a trusted local machine.
