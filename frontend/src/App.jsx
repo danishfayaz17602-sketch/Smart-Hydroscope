@@ -74,7 +74,11 @@ export default function App() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [rainfallAnalysis, setRainfallAnalysis] = useState(null);
-  const [rainfallBusy, setRainfallBusy] = useState(false);\n  const [hydrograph, setHydrograph] = useState(null);\n  const [scenarios, setScenarios] = useState(null);\n  const [hydrographBusy, setHydrographBusy] = useState(false);\n  const [timeOfConcentration, setTimeOfConcentration] = useState("3");
+  const [rainfallBusy, setRainfallBusy] = useState(false);
+  const [hydrograph, setHydrograph] = useState(null);
+  const [scenarios, setScenarios] = useState(null);
+  const [hydrographBusy, setHydrographBusy] = useState(false);
+  const [timeOfConcentration, setTimeOfConcentration] = useState("3");
   const [history, setHistory] = useState([]);
   const [historyBusy, setHistoryBusy] = useState(false);
 
