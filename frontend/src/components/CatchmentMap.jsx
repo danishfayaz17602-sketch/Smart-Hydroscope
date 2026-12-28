@@ -55,7 +55,7 @@ export default function CatchmentMap({ geometry, watershed }) {
           </>
         )}
       </MapContainer>
-      {!geometry && (
+      {!geometry && !watershed && (
         <div className="map-empty">
           <div className="map-empty-mark">⌖</div>
           <strong>Catchment workspace</strong>
