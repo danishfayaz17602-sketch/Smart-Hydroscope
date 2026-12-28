@@ -40,7 +40,7 @@ def route_grid(bed, basin, outlet, dx, dy, excess_mm, minutes, roughness):
     peak = depth.copy()
     sink = np.ravel_multi_index(outlet, bed.shape)
     rain_seconds = minutes * 60
-    steps = math.ceil(rain_seconds / 5)
+    steps = math.ceil(rain_seconds / 2)
     dt = rain_seconds / steps
     rain = basin.ravel() * (excess_mm / 1000 / steps)
     drained = 0.0

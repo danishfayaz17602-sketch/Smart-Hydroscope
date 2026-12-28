@@ -248,3 +248,97 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 
 .nav-item { text-decoration:none; color:inherit; }
 .nav-item:hover { color:#d7e6ef; background:rgba(104,151,176,.1); }
+
+/* Event analysis and experimental surface routing */
+.demo-banner, .lab-button, .source-picker, .legend, .jump { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.demo-banner { justify-content:space-between; background:linear-gradient(105deg,#153547,#123039); padding:17px 20px; border:1px solid #275467; border-radius:10px; margin-bottom:15px; }
+.demo-banner b { font-size:15px; color:#c2eee8; }
+.demo-banner p { color:#a1beca; margin:5px 0 0; font-size:12px; }
+.lab-button { background:#75ddd1; color:#0c2631; font-size:12px; font-weight:700; border:0; border-radius:6px; padding:11px 15px; justify-content:center; }
+.lab-button:hover { background:#a2f1e5; }
+.lab { margin:15px 0; }
+.lab svg, .lab a, .jump a { color:#80d9d2; }
+.lab .panel-description, .panel-description, .small-note { font-size:12px; color:#a0b5c9; line-height:1.6; }
+.lab .small-note { font-size:11px; overflow-wrap:anywhere; }
+.lab-fields { padding:0; border:none; margin:15px 0; display:grid; grid-template-columns:repeat(auto-fit,minmax(125px,1fr)); align-items:end; gap:12px; min-width:0; }
+.lab-fields label, .source-picker, .legend { color:#a8c2d4; font-size:12px; min-width:0; overflow-wrap:anywhere; }
+.lab-fields input { display:block; width:100%; border-radius:6px; background:#0e1c2b; color:#e3f4fa; border:1px solid #30465c; padding:10px; margin-top:6px; }
+.lab-fields button { min-height:37px; }
+.score-grid, .depth-result { display:grid; grid-template-columns:1.2fr 1fr; gap:20px; align-items:center; }
+.comparison, .depth-plot { margin-top:15px; background:#0b1826; border-radius:9px; padding:18px; font-size:11px; color:#a7becd; }
+.comparison div { display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; }
+.comparison div:first-child span { color:#62d9ca; }
+.comparison div:first-child span:last-child { color:#eab76d; }
+.comparison svg { width:100%; margin:10px 0; }
+.score-grid .rainfall-table-wrap { border:none; }
+.lab .rainfall-table td, .lab .rainfall-table th, .lab .result-facts div span, .lab .result-facts div b, .lab .quality-strip b, .lab .dataset-label { font-size:12px; }
+.lab .quality-strip .over { background:#633832; color:#ffccbd; }
+.depth-plot { position:relative; text-align:center; }
+.depth-plot canvas { display:block; width:100%; max-height:350px; margin:0 auto 14px; image-rendering:pixelated; cursor:crosshair; }
+.north { position:absolute; top:7px; right:7px; padding:5px; background:#102231; border-radius:3px; }
+.legend { margin:15px 0; gap:10px; }
+.legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; }
+.depth-result .export-button { margin-top:15px; text-decoration:none; }
+.history-strip { flex-wrap:wrap; }
+.jump { display:none; }
+section, #model-lab { scroll-margin-top:14px; }
+.rainfall-chart { overflow-x:auto; }
+.rainfall-bar-column { min-width:75px; }
+@media(max-width:1100px) {
+  .score-grid,.depth-result { grid-template-columns:minmax(0,1fr); gap:6px; }
+  .panel-heading { align-items:flex-start; flex-wrap:wrap; }
+  .rainfall-actions { justify-content:flex-start; }
+  .metric-copy span { white-space:normal; }
+}
+@media(max-width:760px) {
+  .jump { display:flex; font-size:12px; margin:0 0 16px; }
+  .demo-banner { padding:15px; }
+  .lab-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .lab-fields button { grid-column:1/-1; }
+  .metric-copy small { display:block; }
+  .source-picker span { max-width:100%; }
+  .metric-card { min-width:0; }
+}
+
+.depth-plot canvas { height:auto; max-height:none; }
+.lab .result-facts > div:nth-child(3) { grid-column:1 / -1; }
+.print-guide { display:none; }
+@media print {
+  @page { margin:12mm; }
+  * { print-color-adjust:exact; }
+  :root, body { background:white; }
+  .main-content { padding:0; margin:0; zoom:.83; }
+  .sidebar, .topbar, .heading-actions, button, .demo-banner, .source-picker, .jump, .history-strip,
+  .rainfall-actions, .export-button, .alert, .leaflet-control-zoom, .rainfall-format, .rainfall-chart,
+  .map-toolbar, .dem-actions, .dem-inputs, .map-empty, .depth-plot > div:last-child, .bottom-grid,
+  .page-heading p, .rainfall-panel:has(.hydrograph-results) > .rainfall-table-wrap,
+  .rainfall-panel:has(.hydrograph-results) .panel-description { display:none !important; }
+  .page-heading { padding:0 0 12px; flex-direction:row; align-items:center; }
+  .page-heading h1, .eyebrow, .app-footer { color:#153547; }
+  .page-heading h1::before { content:"HydroScope · "; }
+  .page-heading::after { content:"Experimental results • Do not use for warnings"; color:#263d52; font-size:12px; }
+  .analysis-grid { display:block; }
+  .panel, .hydrograph-results, .depth-result, .score-grid, .rainfall-table-wrap, .model-output { break-inside:avoid; margin-bottom:12px; }
+  .rainfall-panel { break-inside:auto; }
+  .panel { padding:14px; }
+  .panel .panel-description, .small-note { margin:6px 0; line-height:1.35; font-size:11px; }
+  .rainfall-stats, .hydrograph-metrics, .metrics-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .rainfall-table th, .rainfall-table td { padding:5px 8px; }
+  .hydrograph-chart { height:110px; }
+  .hydrograph-controls { grid-template-columns:repeat(3,1fr); }
+  .score-grid, .depth-result { grid-template-columns:1fr 1fr; gap:12px; }
+  .depth-plot { padding:8px; }
+  .lab-fields { margin:8px 0; grid-template-columns:repeat(5,minmax(0,1fr)); }
+  .lab-fields input { padding:6px; }
+  .map-frame { height:230px; }
+  .app-footer { padding:0; }
+  .rainfall-panel .rainfall-table-wrap, .scenario-results .rainfall-table-wrap { max-height:none; }
+  .metric-card { min-height:65px; padding:10px; }
+  .metric-copy span { white-space:normal; }
+  .rainfall-panel:not(:has(.rainfall-empty)) + .analysis-grid, .analysis-grid:has(.result-block,.area-summary,.dem-summary) + #model-lab { break-before:page; }
+  .analysis-grid:not(:has(.result-block,.area-summary,.dem-summary)), .lab:not(:has(.model-output,.quality-strip,.depth-result)), .rainfall-panel:has(.rainfall-empty), #model-lab:not(:has(.model-output,.quality-strip,.depth-result)) { display:none; }
+  .runoff-panel:not(:has(.result-block)), .map-panel:not(:has(.area-summary,.dem-summary)) { display:none; }
+  .print-guide { display:block; break-inside:avoid; color:#263d52; padding:4px 15px; font-size:13px; line-height:1.55; }
+  .print-guide h3 { margin-bottom:6px; }
+  .print-guide p { margin:6px 0; }
+}

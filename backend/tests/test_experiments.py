@@ -103,3 +103,12 @@ def test_operator_gate(monkeypatch):
     assert client.post(model, auth=auth, headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
     monkeypatch.setenv("HYDROSCOPE_PASSWORD", "short")
     assert client.post(model).status_code == 503
+
+
+def test_drainage_segments_are_wgs84_and_bounded():
+    result = client.get("/api/v1/gis/dem/demo").json()
+    paths = result["streams"]["coordinates"]
+    assert result["streams"]["type"] == "MultiLineString"
+    assert 0 < len(paths) == result["stream_segments"] <= 2000
+    assert result["drainage_density_km_per_km2"] > 0
+    assert all(74 < lon < 75 and 34 < lat < 35 for line in paths for lon, lat in line)
