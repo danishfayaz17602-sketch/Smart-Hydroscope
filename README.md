@@ -174,10 +174,18 @@ The user must select a Curve Number appropriate to land use, hydrologic soil gro
 - Do not treat illustrative boundaries or synthetic data as measured catchments, observed rainfall, or measured discharge.
 - Future flood-depth or warning workflows require appropriate hydraulic/hydrologic models, calibration, validation, uncertainty assessment, and qualified review.
 
+## Technical documentation
+
+- [System architecture](docs/architecture.md)
+- [Engineering methods and assumptions](docs/engineering-methods.md)
+- [Contribution guidelines](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
+
 ## Project structure
 
 ```text
 backend/                  FastAPI API, hydrology/GIS services, tests
+docs/                     Architecture and engineering method notes
 frontend/                 React dashboard, Leaflet map
 .github/workflows/        Continuous integration
 docker-compose.yml        Local frontend, API, and PostGIS services
