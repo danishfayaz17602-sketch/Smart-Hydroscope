@@ -1,4 +1,5 @@
 """Validated API request and response schemas."""
+import math
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
@@ -15,10 +16,10 @@ class SCSCNRequest(BaseModel):
         description="Ia/S ratio; default 0.2 is the conventional assumption"
     )
 
-    @field_validator("rainfall_mm", "curve_number", "initial_abstraction_ratio")
+    @field_validator("rainfall_mm", "curve_number", "area_km2", "initial_abstraction_ratio")
     @classmethod
-    def finite_values(cls, value: float) -> float:
-        if not (float("-inf") < value < float("inf")):
+    def finite_values(cls, value: float | None) -> float | None:
+        if value is not None and not math.isfinite(value):
             raise ValueError("Value must be finite")
         return value
 
