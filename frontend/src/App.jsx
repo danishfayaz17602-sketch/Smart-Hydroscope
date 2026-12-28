@@ -245,6 +245,9 @@ export default function App() {
               <button className="text-button" type="button" onClick={loadDemoRainfall} disabled={rainfallBusy}>
                 {rainfallBusy ? "Loading…" : "Load demo data"}
               </button>
+              <a className="text-button sample-download" href="/api/v1/rainfall/sample.csv" download>
+                Download sample CSV
+              </a>
               <label className="upload-button">
                 <FileJson size={15} /> {rainfallBusy ? "Analysing…" : "Upload rainfall CSV"}
                 <input type="file" accept=".csv,text/csv" onChange={analyseRainfallFile} hidden disabled={rainfallBusy} />
@@ -262,6 +265,9 @@ export default function App() {
           </div>
           {rainfallAnalysis ? (
             <>
+              {rainfallAnalysis.dataset_label && (
+                <div className="dataset-label"><ShieldCheck size={13} /> {rainfallAnalysis.dataset_label}</div>
+              )}
               <div className="rainfall-stats">
                 <div><span>VALID OBSERVATIONS</span><b>{rainfallAnalysis.observation_count.toLocaleString("en-IN")}</b></div>
                 <div><span>TOTAL RECORDED RAIN</span><b>{rainfallAnalysis.total_rainfall_mm.toFixed(2)} mm</b></div>
@@ -273,6 +279,20 @@ export default function App() {
                 <b>{rainfallAnalysis.missing_rainfall_rows} missing values</b>
                 <b>{rainfallAnalysis.gap_count} detected gaps</b>
                 <b>{rainfallAnalysis.irregular_interval_count} irregular intervals</b>
+              </div>
+              <div className="rainfall-chart" aria-label="Daily rainfall totals">
+                {rainfallAnalysis.daily_totals.map((item) => {
+                  const maxDaily = Math.max(...rainfallAnalysis.daily_totals.map((day) => day.rainfall_mm), 0.001);
+                  return (
+                    <div className="rainfall-bar-column" key={item.date}>
+                      <b>{item.rainfall_mm.toFixed(1)} mm</b>
+                      <div className="rainfall-bar-track">
+                        <div className="rainfall-bar" style={{ height: `${Math.max(3, item.rainfall_mm / maxDaily * 100)}%` }} />
+                      </div>
+                      <span>{item.date}</span>
+                    </div>
+                  );
+                })}
               </div>
               <div className="rainfall-table-wrap">
                 <table className="rainfall-table">
