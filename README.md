@@ -9,7 +9,7 @@ HydroScope is a geospatial water-resources analytics platform. This first MVP pr
 
 - SCS Curve Number (SCS-CN) event runoff depth calculation with configurable initial-abstraction ratio.
 - Unit-aware runoff-volume calculation from catchment area.
-- GeoJSON Polygon and MultiPolygon measurements using the WGS84 ellipsoid.
+- GeoJSON Polygon and MultiPolygon measurements using the WGS84 ellipsoid.\n- Rainfall CSV ingestion with timestamp parsing, non-negative rainfall checks, duplicate rejection, missing-value reporting, interval-gap detection, summary statistics, and daily totals.
 - React dashboard with Leaflet map, GeoJSON upload, catchment summary, runoff calculator, and JSON result export.
 - FastAPI endpoints with request validation and clear modelling assumptions.
 - Backend tests and GitHub Actions CI.
@@ -104,7 +104,7 @@ The GitHub Actions workflow runs both checks on pushes and pull requests to `mai
 
 - `GET /api/v1/health` — API health and version.
 - `POST /api/v1/hydrology/scs-cn` — event runoff depth and optional runoff volume.
-- `POST /api/v1/gis/area` — geodesic area and perimeter from a GeoJSON Polygon, MultiPolygon, or Feature containing one.
+- `POST /api/v1/gis/area` — geodesic area and perimeter from a GeoJSON Polygon, MultiPolygon, or Feature containing one.\n- `POST /api/v1/rainfall/analyse` — multipart CSV upload with required `timestamp` and `rainfall_mm` columns.
 
 ## Hydrology method and units
 
@@ -159,7 +159,7 @@ docker-compose.yml        Local frontend, API, and PostGIS services
 ## Roadmap
 
 1. MVP 0.1: event runoff calculations and catchment geometry.
-2. Rainfall CSV ingestion, validation, missing-data checks, and time-series summaries.
+2. Rainfall CSV ingestion and quality checks (implemented in the current milestone).
 3. DEM conditioning, flow direction/accumulation, and watershed delineation.
 4. Hydrograph generation with documented unit hydrograph/model assumptions.
 5. Calibration/validation workflows and uncertainty reporting.
@@ -168,3 +168,17 @@ docker-compose.yml        Local frontend, API, and PostGIS services
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Keep calculations unit-tested, document assumptions and units, and never label an unvalidated estimate as a forecast or warning.
+
+
+## Rainfall CSV format
+
+Upload a UTF-8 CSV file (maximum 2 MB) containing these required headers:
+
+```csv
+timestamp,rainfall_mm
+2026-06-01T00:00:00Z,2.4
+2026-06-01T01:00:00Z,0.0
+2026-06-01T02:00:00Z,1.8
+```
+
+Each `rainfall_mm` value must be the accumulated rainfall depth for that observation interval, in millimetres. It must not be an instantaneous intensity. Timestamps must be ISO 8601. Blank rainfall cells are counted as missing and excluded from totals; they are never silently converted to zero. Duplicate timestamps, negative values, non-finite values, invalid timestamps, and datasets over 10,000 rows are rejected. The service reports the inferred median interval, possible time gaps, irregular intervals, summary statistics, and calendar-day totals. It does not interpolate missing observations or infer rainfall during gaps.
