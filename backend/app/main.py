@@ -19,8 +19,8 @@ from app.services.rainfall import RainfallCSVError, analyse_rainfall_csv
 
 app = FastAPI(
     title="HydroScope API",
-    description="Rainfall-runoff analysis, catchment GIS, and DEM watershed delineation.",
-    version="0.2.0",
+    description="Rainfall quality control, DEM watershed delineation, event hydrographs, scenarios, and PostGIS analysis history.",
+    version="0.3.0",
 )
 
 app.add_middleware(
