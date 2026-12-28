@@ -23,6 +23,7 @@ def _connect() -> psycopg.Connection:
     try:
         connection = psycopg.connect(_database_url(), connect_timeout=5)
         with connection.cursor() as cursor:
+            cursor.execute("CREATE EXTENSION IF NOT EXISTS postgis")
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS analysis_runs (
                     id BIGSERIAL PRIMARY KEY,
