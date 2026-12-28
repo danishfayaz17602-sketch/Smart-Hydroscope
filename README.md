@@ -1,7 +1,7 @@
 # HydroScope
 ## Intelligent Watershed and Flood Analytics Platform
 
-HydroScope is a geospatial water-resources analytics platform. This first MVP provides transparent event rainfall–runoff calculations and catchment geometry analysis through a FastAPI service and React GIS dashboard.
+HydroScope is a geospatial water-resources analytics platform. The platform provides transparent event rainfall–runoff calculations, catchment geometry analysis, and raster DEM-based watershed delineation through a FastAPI service and React GIS dashboard.
 
 > **Engineering status:** MVP / decision-support prototype. Results are not a substitute for a validated hydrologic or hydraulic study, official flood warning, or professional engineering judgement.
 
@@ -11,6 +11,8 @@ HydroScope is a geospatial water-resources analytics platform. This first MVP pr
 - Unit-aware runoff-volume calculation from catchment area.
 - GeoJSON Polygon and MultiPolygon measurements using the WGS84 ellipsoid.\n- Rainfall CSV ingestion with timezone-aware timestamp parsing, non-negative rainfall checks, duplicate rejection, missing-value reporting, interval-gap detection, summary statistics, and daily totals.
 - Synthetic rainfall demo endpoint and downloadable sample CSV for testing without external data.
+- DEM conditioning, D8 flow direction and accumulation, pour-point snapping, and watershed polygon extraction from GeoTIFF elevation rasters.
+- Synthetic terrain demo for repeatable watershed delineation tests without external DEM data.
 - React dashboard with Leaflet map, GeoJSON upload, catchment summary, runoff calculator, and JSON result export.
 - FastAPI endpoints with request validation and clear modelling assumptions.
 - Backend tests and GitHub Actions CI.
@@ -22,7 +24,7 @@ HydroScope is a geospatial water-resources analytics platform. This first MVP pr
 |---|---|
 | Frontend | React, Vite, Leaflet |
 | API | Python, FastAPI, Pydantic |
-| Geospatial | Shapely, pyproj |
+| Geospatial | Shapely, pyproj, Rasterio, NumPy |
 | Database foundation | PostgreSQL + PostGIS (provisioned; not yet connected to API persistence) |
 | Testing | pytest, GitHub Actions |
 | Delivery | Docker, Nginx |
@@ -108,6 +110,8 @@ The GitHub Actions workflow runs both checks on pushes and pull requests to `mai
 - `POST /api/v1/gis/area` — geodesic area and perimeter from a GeoJSON Polygon, MultiPolygon, or Feature containing one.\n- `POST /api/v1/rainfall/analyse` — multipart CSV upload with required `timestamp` and `rainfall_mm` columns.
 - `GET /api/v1/rainfall/demo` — analyse the bundled synthetic two-day dataset.
 - `GET /api/v1/rainfall/sample.csv` — download the bundled sample CSV.
+- `POST /api/v1/gis/dem/watershed` — multipart GeoTIFF upload with WGS84 outlet coordinates and optional snap distance (query parameters).
+- `GET /api/v1/gis/dem/demo` — delineate a watershed from a generated synthetic DEM.
 
 ## Hydrology method and units
 
@@ -146,6 +150,9 @@ The user must select a Curve Number appropriate to land use, hydrologic soil gro
 - GeoJSON coordinates are interpreted as WGS84 longitude/latitude (EPSG:4326), ordered `[longitude, latitude]`.
 - Polygon area and perimeter are calculated geodesically on the WGS84 ellipsoid; coordinate degrees are not treated as planar units.
 - Polygon holes are subtracted from area and included in perimeter.
+- DEM watershed analysis currently accepts single-band GeoTIFF elevation rasters in a projected CRS whose horizontal unit is metres; geographic-degree rasters and non-metre projected units are rejected.
+- The DEM processing limit is 50 MB and 500,000 raster cells. D8 flow routing assigns each cell to its steepest downslope neighbour; Priority-Flood fills enclosed depressions.
+- Pour-point coordinates are supplied in WGS84 longitude/latitude and transformed into the DEM CRS. The selected outlet is snapped to the maximum-accumulation cell in the configured local search window.
 - Check data source, timestamp, spatial resolution, missing values, units, CRS, and licensing before importing rainfall or terrain data.
 - Do not treat illustrative boundaries or synthetic data as measured catchments, observed rainfall, or measured discharge.
 - Future flood-depth or warning workflows require appropriate hydraulic/hydrologic models, calibration, validation, uncertainty assessment, and qualified review.
@@ -163,7 +170,7 @@ docker-compose.yml        Local frontend, API, and PostGIS services
 
 1. MVP 0.1: event runoff calculations and catchment geometry.
 2. Rainfall CSV ingestion, quality checks, synthetic demo data, and dashboard summaries (implemented in MVP 0.1).
-3. DEM conditioning, flow direction/accumulation, and watershed delineation.
+3. DEM conditioning, D8 flow direction/accumulation, pour-point snapping, and GeoTIFF watershed delineation (implemented in MVP 0.2).
 4. Hydrograph generation with documented unit hydrograph/model assumptions.
 5. Calibration/validation workflows and uncertainty reporting.
 6. Flood scenario analysis with suitable hydraulic modelling and clear limitations.
@@ -185,3 +192,13 @@ timestamp,rainfall_mm
 ```
 
 Each `rainfall_mm` value must be the accumulated rainfall depth for that observation interval, in millimetres. It must not be an instantaneous intensity. Timestamps must be timezone-aware ISO 8601. Blank rainfall cells are counted as missing and excluded from rainfall totals, but their timestamps remain part of interval and gap checks. Duplicate timestamps, duplicate required headers, extra CSV fields, negative values, non-finite values, invalid timestamps, and datasets over 10,000 non-empty rows are rejected. The service reports the inferred median interval, possible time gaps, irregular intervals, summary statistics, and calendar-day totals. It does not interpolate missing observations or infer rainfall during gaps. The dashboard offers a one-click synthetic demo and a sample CSV download. Synthetic values are illustrative and must not be represented as observed rainfall.
+
+
+
+## DEM watershed delineation
+
+Upload a single-band GeoTIFF DEM (`.tif` or `.tiff`) in a projected CRS using metres. Enter a pour point as WGS84 longitude and latitude. The API transforms the point into the DEM CRS, snaps it to a nearby high-flow-accumulation cell, and returns a GeoJSON watershed boundary with area and flow-accumulation summaries.
+
+The current implementation uses Priority-Flood depression filling and D8 steepest-descent routing. It is designed as a transparent, bounded prototype: uploads are limited to 50 MB and 500,000 cells. DEM nodata edges, resolution, vertical accuracy, projection, outlet placement, and conditioning choices can materially affect the delineated basin.
+
+The **Run synthetic DEM demo** control generates a small artificial terrain raster and runs the same processing pipeline. Its output is explicitly labelled synthetic and must not be used as a real watershed boundary. DEM delineation is not a flood forecast; compare results against authoritative topographic data and mapped hydrography before engineering use.
