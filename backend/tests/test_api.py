@@ -322,3 +322,74 @@ def test_dem_rejects_snap_radius_above_limit():
     dem_bytes, longitude, latitude = create_demo_dem()
     with pytest.raises(DEMError, match="between 0 and 10"):
         analyse_dem_watershed(dem_bytes, longitude, latitude, snap_distance_cells=11)
+
+
+from app.services.hydrograph import HydrographError, generate_event_hydrograph, compare_rainfall_scenarios
+
+
+SAMPLE_HYETOGRAPH = [
+    {"timestamp": "2026-06-01T00:00:00Z", "rainfall_mm": 2.0},
+    {"timestamp": "2026-06-01T01:00:00Z", "rainfall_mm": 12.0},
+    {"timestamp": "2026-06-01T02:00:00Z", "rainfall_mm": 8.0},
+    {"timestamp": "2026-06-01T03:00:00Z", "rainfall_mm": 1.0},
+]
+
+
+def test_event_hydrograph_has_positive_peak_and_volume():
+    result = generate_event_hydrograph(SAMPLE_HYETOGRAPH, 25.0, 75.0, 3.0)
+    assert result["peak_discharge_m3s"] > 0
+    assert result["runoff_volume_m3"] > 0
+    assert len(result["series"]) > 10
+    assert result["series"][0]["discharge_m3s"] == 0
+    assert result["method"].startswith("Cumulative SCS-CN")
+
+
+def test_hydrograph_rejects_irregular_rainfall_intervals():
+    rainfall = [
+        {"timestamp": "2026-06-01T00:00:00Z", "rainfall_mm": 1},
+        {"timestamp": "2026-06-01T01:00:00Z", "rainfall_mm": 2},
+        {"timestamp": "2026-06-01T03:00:00Z", "rainfall_mm": 3},
+    ]
+    with pytest.raises(HydrographError, match="regularly spaced"):
+        generate_event_hydrograph(rainfall, 2, 75, 2)
+
+
+def test_rainfall_scenarios_have_monotonically_increasing_runoff():
+    result = compare_rainfall_scenarios(
+        SAMPLE_HYETOGRAPH, 25, 75, 3, multipliers=[0.5, 1, 1.5, 2]
+    )
+    volumes = [scenario["runoff_volume_m3"] for scenario in result["scenarios"]]
+    peaks = [scenario["peak_discharge_m3s"] for scenario in result["scenarios"]]
+    assert volumes == sorted(volumes)
+    assert peaks == sorted(peaks)
+    assert len(result["scenarios"]) == 4
+
+
+def test_hydrograph_endpoint_and_scenario_endpoint():
+    payload = {
+        "rainfall_series": SAMPLE_HYETOGRAPH,
+        "area_km2": 25,
+        "curve_number": 75,
+        "time_of_concentration_hr": 3,
+    }
+    hydrograph = client.post("/api/v1/hydrology/hydrograph", json=payload)
+    assert hydrograph.status_code == 200
+    assert hydrograph.json()["peak_discharge_m3s"] > 0
+
+    scenarios = client.post("/api/v1/hydrology/scenarios", json=payload)
+    assert scenarios.status_code == 200
+    assert len(scenarios.json()["scenarios"]) == 5
+
+
+def test_hydrograph_endpoint_rejects_timezone_naive_timestamp():
+    payload = {
+        "rainfall_series": [
+            {"timestamp": "2026-06-01T00:00:00", "rainfall_mm": 1},
+            {"timestamp": "2026-06-01T01:00:00Z", "rainfall_mm": 2},
+        ],
+        "area_km2": 2,
+        "curve_number": 75,
+        "time_of_concentration_hr": 2,
+    }
+    response = client.post("/api/v1/hydrology/hydrograph", json=payload)
+    assert response.status_code == 422
