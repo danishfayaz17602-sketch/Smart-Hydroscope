@@ -9,7 +9,8 @@ from app.schemas import (
     SCSCNResponse,
 )
 from app.services.geospatial import GeoJSONError, geodesic_catchment_measurements
-from app.services.hydrology import runoff_volume_m3, scs_curve_number_runoff\nfrom app.services.rainfall import RainfallCSVError, analyse_rainfall_csv
+from app.services.hydrology import runoff_volume_m3, scs_curve_number_runoff
+from app.services.rainfall import RainfallCSVError, analyse_rainfall_csv
 
 app = FastAPI(
     title="HydroScope API",
