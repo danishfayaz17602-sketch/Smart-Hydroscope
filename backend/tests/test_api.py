@@ -1,6 +1,7 @@
 """API and service tests for HydroScope."""
-import pytest
 from pathlib import Path
+
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -233,3 +234,26 @@ def test_rainfall_api_rejects_oversized_upload():
         files={"file": ("large.csv", b"x" * (2_000_001), "text/csv")},
     )
     assert response.status_code == 413
+
+
+
+def test_missing_rainfall_timestamp_still_participates_in_gap_detection():
+    csv_text = """timestamp,rainfall_mm
+2026-06-01T00:00:00Z,1
+2026-06-01T01:00:00Z,
+2026-06-01T02:00:00Z,2
+2026-06-01T05:00:00Z,3
+"""
+    result = analyse_rainfall_csv(csv_text)
+    assert result["missing_rainfall_rows"] == 1
+    assert result["observation_count"] == 3
+    assert result["inferred_interval_minutes"] == pytest.approx(60)
+    assert result["gap_count"] == 1
+
+
+def test_rainfall_sample_csv_download_endpoint():
+    response = client.get("/api/v1/rainfall/sample.csv")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/csv")
+    assert "hydroscope-sample-rainfall.csv" in response.headers["content-disposition"]
+    assert response.text.startswith("timestamp,rainfall_mm")
