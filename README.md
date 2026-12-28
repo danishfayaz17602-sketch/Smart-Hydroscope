@@ -1,7 +1,7 @@
 # HydroScope
 ## Intelligent Watershed and Flood Analytics Platform
 
-HydroScope is a geospatial water-resources analytics platform. The platform provides transparent event rainfall–runoff calculations, catchment geometry analysis, and raster DEM-based watershed delineation through a FastAPI service and React GIS dashboard.
+HydroScope is a geospatial water-resources analytics platform. The platform combines rainfall quality control, event runoff estimation, DEM watershed delineation, event hydrograph generation, rainfall sensitivity scenarios, and saved analysis history through a FastAPI service, React GIS dashboard, and optional PostGIS persistence.
 
 > **Engineering status:** MVP / decision-support prototype. Results are not a substitute for a validated hydrologic or hydraulic study, official flood warning, or professional engineering judgement.
 
@@ -20,7 +20,8 @@ The following capabilities were introduced in earlier milestones:
 
 - SCS Curve Number (SCS-CN) event runoff depth calculation with configurable initial-abstraction ratio.
 - Unit-aware runoff-volume calculation from catchment area.
-- GeoJSON Polygon and MultiPolygon measurements using the WGS84 ellipsoid.\n- Rainfall CSV ingestion with timezone-aware timestamp parsing, non-negative rainfall checks, duplicate rejection, missing-value reporting, interval-gap detection, summary statistics, and daily totals.
+- GeoJSON Polygon and MultiPolygon measurements using the WGS84 ellipsoid.
+- Rainfall CSV ingestion with timezone-aware timestamp parsing, non-negative rainfall checks, duplicate rejection, missing-value reporting, interval-gap detection, summary statistics, and daily totals.
 - Synthetic rainfall demo endpoint and downloadable sample CSV for testing without external data.
 - DEM conditioning, D8 flow direction and accumulation, pour-point snapping, and watershed polygon extraction from GeoTIFF elevation rasters.
 - Synthetic terrain demo for repeatable watershed delineation tests without external DEM data.
@@ -36,7 +37,7 @@ The following capabilities were introduced in earlier milestones:
 | Frontend | React, Vite, Leaflet |
 | API | Python, FastAPI, Pydantic |
 | Geospatial | Shapely, pyproj, Rasterio, NumPy |
-| Database foundation | PostgreSQL + PostGIS (provisioned; not yet connected to API persistence) |
+| Database | PostgreSQL + PostGIS via psycopg JSONB analysis history |
 | Testing | pytest, GitHub Actions |
 | Delivery | Docker, Nginx |
 
@@ -61,7 +62,7 @@ Stop the services:
 docker compose down
 ```
 
-The PostGIS container is provisioned as the database foundation for future data persistence. The current MVP API is stateless and does not yet read from or write to PostGIS. The default database credentials are for local development only; change them before any shared or production deployment.
+The API connects to the PostGIS container and stores analysis snapshots as JSONB in an `analysis_runs` table. The table and index are created on first history access. The default database credentials are for local development only; change them before any shared or production deployment.
 
 ## Run without Docker
 
@@ -118,13 +119,16 @@ The GitHub Actions workflow runs both checks on pushes and pull requests to `mai
 
 - `GET /api/v1/health` — API health and version.
 - `POST /api/v1/hydrology/scs-cn` — event runoff depth and optional runoff volume.
-- `POST /api/v1/gis/area` — geodesic area and perimeter from a GeoJSON Polygon, MultiPolygon, or Feature containing one.\n- `POST /api/v1/rainfall/analyse` — multipart CSV upload with required `timestamp` and `rainfall_mm` columns.
+- `POST /api/v1/gis/area` — geodesic area and perimeter from a GeoJSON Polygon, MultiPolygon, or Feature containing one.
+- `POST /api/v1/rainfall/analyse` — multipart CSV upload with required `timestamp` and `rainfall_mm` columns.
 - `GET /api/v1/rainfall/demo` — analyse the bundled synthetic two-day dataset.
 - `GET /api/v1/rainfall/sample.csv` — download the bundled sample CSV.
 - `POST /api/v1/gis/dem/watershed` — multipart GeoTIFF upload with WGS84 outlet coordinates and optional snap distance (query parameters).
 - `GET /api/v1/gis/dem/demo` — delineate a watershed from a generated synthetic DEM.
 - `POST /api/v1/hydrology/hydrograph` — generate a direct-runoff hydrograph from regularly spaced interval rainfall.
 - `POST /api/v1/hydrology/scenarios` — compare rainfall-depth multipliers using the same hydrologic parameters.
+- `POST /api/v1/history` — save an analysis snapshot to PostGIS (requires `DATABASE_URL`).
+- `GET /api/v1/history?limit=10` — retrieve recent saved snapshots (limit 1–100).
 
 ## Hydrology method and units
 
@@ -184,9 +188,10 @@ docker-compose.yml        Local frontend, API, and PostGIS services
 1. MVP 0.1: event runoff calculations and catchment geometry.
 2. Rainfall CSV ingestion, quality checks, synthetic demo data, and dashboard summaries (implemented in MVP 0.1).
 3. DEM conditioning, D8 flow direction/accumulation, pour-point snapping, and GeoTIFF watershed delineation (implemented in MVP 0.2).
-4. Hydrograph generation with documented unit hydrograph/model assumptions.
-5. Calibration/validation workflows and uncertainty reporting.
-6. Rainfall-depth sensitivity scenarios (implemented in MVP 0.3); two-dimensional flood extent and water-level simulation remain future work requiring a validated hydraulic model and terrain/roughness/boundary data.
+4. Event hydrograph generation with documented unit hydrograph/model assumptions (implemented in MVP 0.3).
+5. PostGIS analysis history (implemented in MVP 0.3).
+6. Rainfall-depth sensitivity scenarios (implemented in MVP 0.3).
+7. Calibration/validation workflows, uncertainty reporting, and two-dimensional flood extent remain future work requiring observed data and a validated hydraulic model.
 
 ## Contributing
 
@@ -232,7 +237,14 @@ Rainfall multipliers in the scenario tool are deterministic sensitivity cases. T
 
 ## Runtime and deployment notes
 
-- The API is stateless. The PostGIS service in Compose is a local database foundation only; no analysis persistence or account system is implemented.
+- Analysis snapshots are persisted in PostGIS when the API is configured with `DATABASE_URL`. There is no user authentication or per-user access control in this MVP; do not expose it publicly with sensitive data.
 - Map tiles are provided by OpenStreetMap's public tile service. Respect its tile usage policy; use a suitable tile provider for sustained production traffic.
 - No public production URL is configured in this repository. Deploy the Compose stack behind HTTPS and a managed secret store before sharing it publicly.
 - Replace local development passwords and restrict database/API exposure before any deployment outside a trusted local machine.
+
+
+## Model scope and future validation
+
+HydroScope currently implements deterministic, interpretable hydrologic methods. It does **not** include a trained machine-learning flood predictor, calibrated basin model, hydraulic solver, flood-depth raster, or official warning service. A credible ML component requires a traceable historical dataset with rainfall, discharge/flood labels, spatial and temporal coverage, and independent validation. Training a model on fabricated demonstration data would create misleading results, so no synthetic-data ML model is presented as operational.
+
+Before using outputs in engineering decisions, calibrate the Curve Number and time of concentration against catchment observations, compare hydrographs with measured discharge, test DEM boundaries against authoritative hydrography, and quantify parameter and data uncertainty.
