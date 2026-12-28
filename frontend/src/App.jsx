@@ -476,7 +476,7 @@ export default function App() {
           ) : (
             <div className="rainfall-empty">No rainfall dataset loaded. Upload a CSV to generate the time-series summary and quality report.</div>
           )}
-          <div className="hydrograph-controls">
+          <div className="hydrograph-controls" id="scenario-results">
             <label>Catchment area (km²) <input type="number" min="0.001" step="any" value={area} onChange={(event) => setArea(event.target.value)} /></label>
             <label>Curve Number <input type="number" min="1" max="100" step="any" value={curveNumber} onChange={(event) => setCurveNumber(event.target.value)} /></label>
             <label>Time of concentration (h) <input type="number" min="0.01" max="720" step="any" value={timeOfConcentration} onChange={(event) => setTimeOfConcentration(event.target.value)} /></label>
@@ -504,7 +504,7 @@ export default function App() {
             </div>
           )}
           {scenarios && (
-            <div className="scenario-results" id="scenario-results">
+            <div className="scenario-results">
               <div className="hydrograph-heading"><div><div className="panel-kicker">SENSITIVITY ANALYSIS</div><h3>Rainfall scenario comparison</h3></div></div>
               <div className="rainfall-table-wrap">
                 <table className="rainfall-table">
