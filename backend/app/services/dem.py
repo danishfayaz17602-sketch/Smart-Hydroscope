@@ -294,3 +294,41 @@ def analyse_dem_watershed(
         raise
     except (rasterio.errors.RasterioError, ValueError, OSError, OverflowError) as exc:
         raise DEMError(f"Unable to read or process DEM: {exc}") from exc
+
+
+
+def create_demo_dem() -> tuple[bytes, float, float]:
+    """Create a small synthetic projected DEM and a pour point at its lower valley outlet."""
+    from rasterio.transform import from_origin
+    from rasterio.io import MemoryFile
+
+    height = width = 61
+    rows, cols = np.mgrid[0:height, 0:width]
+    centre_col = width // 2
+    cross_slope = np.abs(cols - centre_col)
+    elevation = (
+        1800.0
+        - rows * 1.0
+        + cross_slope * 1.5
+        + 0.08 * np.sin(cols * 0.7) * np.cos(rows * 0.35)
+    ).astype("float32")
+    transform = from_origin(480_000, 3_775_000, 30, 30)
+    crs = "EPSG:32643"
+    with MemoryFile() as memory_file:
+        with memory_file.open(
+            driver="GTiff",
+            height=height,
+            width=width,
+            count=1,
+            dtype="float32",
+            crs=crs,
+            transform=transform,
+            nodata=-9999,
+        ) as dataset:
+            dataset.write(elevation, 1)
+        dem_bytes = memory_file.read()
+
+    outlet_x, outlet_y = rasterio.transform.xy(transform, height - 1, centre_col)
+    to_wgs84 = Transformer.from_crs(crs, "EPSG:4326", always_xy=True)
+    longitude, latitude = to_wgs84.transform(outlet_x, outlet_y)
+    return dem_bytes, float(longitude), float(latitude)
