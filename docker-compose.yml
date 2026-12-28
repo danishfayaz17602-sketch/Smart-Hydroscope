@@ -1,0 +1,38 @@
+services:
+  database:
+    image: postgis/postgis:16-3.4
+    container_name: hydroscope-postgis
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-hydroscope}
+      POSTGRES_USER: ${POSTGRES_USER:-hydroscope}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hydroscope-local}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - hydroscope_postgis_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-hydroscope} -d ${POSTGRES_DB:-hydroscope}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: ./backend
+    container_name: hydroscope-api
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: hydroscope-frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  hydroscope_postgis_data:
