@@ -243,6 +243,7 @@ def get_analysis_history(limit: int = 20) -> dict:
     if not 1 <= limit <= 100:
         raise HTTPException(status_code=422, detail="limit must be between 1 and 100")
     try:
-        return {"items": list_analyses(limit), "count": len(list_analyses(limit))}
+        items = list_analyses(limit)
+        return {"items": items, "count": len(items)}
     except PersistenceUnavailable as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
