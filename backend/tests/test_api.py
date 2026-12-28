@@ -102,11 +102,16 @@ from app.services.rainfall import RainfallCSVError, analyse_rainfall_csv
 
 def test_rainfall_csv_summary_and_daily_totals():
     csv_text = (
-        "timestamp,rainfall_mm\\n"
-        "2026-06-01T00:00:00Z,2.5\\n"
-        "2026-06-01T01:00:00Z,0\\n"
-        "2026-06-01T02:00:00Z,1.5\\n"
-        "2026-06-02T00:00:00Z,4\\n"
+        "timestamp,rainfall_mm\
+"
+        "2026-06-01T00:00:00Z,2.5\
+"
+        "2026-06-01T01:00:00Z,0\
+"
+        "2026-06-01T02:00:00Z,1.5\
+"
+        "2026-06-02T00:00:00Z,4\
+"
     )
     result = analyse_rainfall_csv(csv_text)
     assert result["observation_count"] == 4
@@ -121,10 +126,14 @@ def test_rainfall_csv_summary_and_daily_totals():
 
 def test_rainfall_csv_counts_blank_values_without_treating_them_as_zero():
     result = analyse_rainfall_csv(
-        "timestamp,rainfall_mm\\n"
-        "2026-06-01T00:00:00Z,2\\n"
-        "2026-06-01T01:00:00Z,\\n"
-        "2026-06-01T02:00:00Z,3\\n"
+        "timestamp,rainfall_mm\
+"
+        "2026-06-01T00:00:00Z,2\
+"
+        "2026-06-01T01:00:00Z,\
+"
+        "2026-06-01T02:00:00Z,3\
+"
     )
     assert result["missing_rainfall_rows"] == 1
     assert result["total_rainfall_mm"] == pytest.approx(5.0)
@@ -134,30 +143,40 @@ def test_rainfall_csv_counts_blank_values_without_treating_them_as_zero():
 def test_rainfall_csv_rejects_duplicate_timestamps():
     with pytest.raises(RainfallCSVError, match="Duplicate timestamps"):
         analyse_rainfall_csv(
-            "timestamp,rainfall_mm\\n"
-            "2026-06-01T00:00:00Z,2\\n"
-            "2026-06-01T00:00:00Z,3\\n"
+            "timestamp,rainfall_mm\
+"
+            "2026-06-01T00:00:00Z,2\
+"
+            "2026-06-01T00:00:00Z,3\
+"
         )
 
 
 def test_rainfall_csv_rejects_negative_values():
     with pytest.raises(RainfallCSVError, match="non-negative"):
         analyse_rainfall_csv(
-            "timestamp,rainfall_mm\\n"
-            "2026-06-01T00:00:00Z,-0.1\\n"
+            "timestamp,rainfall_mm\
+"
+            "2026-06-01T00:00:00Z,-0.1\
+"
         )
 
 
 def test_rainfall_csv_rejects_invalid_timestamp():
     with pytest.raises(RainfallCSVError, match="ISO 8601"):
-        analyse_rainfall_csv("timestamp,rainfall_mm\\nnot-a-date,2\\n")
+        analyse_rainfall_csv("timestamp,rainfall_mm\
+not-a-date,2\
+")
 
 
 def test_rainfall_csv_api_upload():
     csv_bytes = (
-        "timestamp,rainfall_mm\\n"
-        "2026-06-01T00:00:00Z,1.5\\n"
-        "2026-06-01T01:00:00Z,2.5\\n"
+        "timestamp,rainfall_mm\
+"
+        "2026-06-01T00:00:00Z,1.5\
+"
+        "2026-06-01T01:00:00Z,2.5\
+"
     ).encode()
     response = client.post(
         "/api/v1/rainfall/analyse",
