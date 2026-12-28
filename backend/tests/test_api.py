@@ -67,9 +67,31 @@ def test_geojson_area_endpoint():
     assert body["geometry_type"] == "Polygon"
 
 
+def test_geojson_polygon_hole_is_subtracted_from_area():
+    polygon_with_hole = {
+        "type": "Polygon",
+        "coordinates": [
+            [[74.80, 34.05], [74.84, 34.05], [74.84, 34.09], [74.80, 34.09], [74.80, 34.05]],
+            [[74.81, 34.06], [74.83, 34.06], [74.83, 34.08], [74.81, 34.08], [74.81, 34.06]],
+        ],
+    }
+    outer = client.post("/api/v1/gis/area", json={"geojson": SAMPLE_POLYGON}).json()
+    with_hole = client.post("/api/v1/gis/area", json={"geojson": polygon_with_hole})
+    assert with_hole.status_code == 200
+    assert with_hole.json()["area_km2"] < 5 * outer["area_km2"]
+
+
 def test_geojson_rejects_non_polygon():
     response = client.post(
         "/api/v1/gis/area",
         json={"geojson": {"type": "Point", "coordinates": [74.8, 34.0]}},
+    )
+    assert response.status_code == 422
+
+
+def test_geojson_rejects_coordinates_outside_wgs84_bounds():
+    response = client.post(
+        "/api/v1/gis/area",
+        json={"geojson": {"type": "Polygon", "coordinates": [[[200, 95], [201, 95], [201, 96], [200, 95]]]}},
     )
     assert response.status_code == 422
