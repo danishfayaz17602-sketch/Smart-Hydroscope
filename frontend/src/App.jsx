@@ -345,10 +345,10 @@ export default function App() {
           <div><strong>HydroScope</strong><span>WATERSHED INTELLIGENCE</span></div>
         </div>
         <div className="workspace-label">WORKSPACE</div>
-        <div className="nav-item active"><Activity size={17} /> Overview</div>
-        <div className="nav-item"><CloudRain size={17} /> Rainfall & runoff</div>
-        <div className="nav-item"><Layers3 size={17} /> Catchment GIS</div>
-        <div className="nav-item disabled"><Gauge size={17} /> Flood scenarios <small>PLANNED</small></div>
+        <a className="nav-item active" href="#overview"><Activity size={17} /> Overview</a>
+        <a className="nav-item" href="#rainfall-section"><CloudRain size={17} /> Rainfall & runoff</a>
+        <a className="nav-item" href="#gis-section"><Layers3 size={17} /> Catchment GIS</a>
+        <a className="nav-item" href="#scenario-results"><Gauge size={17} /> Rainfall scenarios</a>
         <div className="sidebar-bottom">
           <div className="api-status"><span className="status-dot" /> Local analysis workspace</div>
           <div className="version-label">HYDROSCOPE · MVP 0.3.0</div>
@@ -363,11 +363,11 @@ export default function App() {
           </div>
         </header>
 
-        <section className="page-heading">
+        <section className="page-heading" id="overview">
           <div>
             <div className="eyebrow"><Compass size={14} /> HYDROLOGIC ANALYSIS WORKSPACE</div>
             <h1>Watershed overview</h1>
-            <p>Explore catchment geometry and estimate event runoff using transparent engineering methods.</p>
+            <p>Process rainfall observations, delineate catchments, generate event hydrographs and compare rainfall sensitivity scenarios.</p>
           </div>
           <div className="heading-actions">
             <button className="text-button" type="button" onClick={loadAnalysisHistory} disabled={historyBusy}>{historyBusy ? "Loading…" : "Analysis history"}</button>
@@ -398,14 +398,14 @@ export default function App() {
         )}
 
         <section className="metrics-grid">
-          <Metric label="EVENT RAINFALL" value={runoff ? runoff.rainfall_mm.toFixed(1) : "—"} unit="millimetres" icon={CloudRain} accent="cyan" />
+          <Metric label="EVENT RAINFALL" value={rainfallAnalysis ? rainfallAnalysis.total_rainfall_mm.toFixed(1) : runoff ? runoff.rainfall_mm.toFixed(1) : "—"} unit="millimetres" icon={CloudRain} accent="cyan" />
           <Metric label="DIRECT RUNOFF" value={runoff ? runoff.runoff_mm.toFixed(2) : "—"} unit="millimetres" icon={Droplets} accent="teal" />
-          <Metric label="RUNOFF VOLUME" value={runoff?.runoff_volume_m3 != null ? runoff.runoff_volume_m3.toLocaleString("en-IN", { maximumFractionDigits: 0 }) : "—"} unit="cubic metres" icon={Waves} accent="violet" />
-          <Metric label="CATCHMENT AREA" value={areaResult ? areaResult.area_km2.toFixed(3) : "—"} unit="square kilometres" icon={MapPinned} accent="amber" />
+          <Metric label="PEAK DISCHARGE" value={hydrograph ? hydrograph.peak_discharge_m3s.toFixed(2) : "—"} unit="cubic metres / second" icon={Gauge} accent="violet" />
+          <Metric label="CATCHMENT AREA" value={watershedResult ? watershedResult.area_km2.toFixed(3) : areaResult ? areaResult.area_km2.toFixed(3) : "—"} unit="square kilometres" icon={MapPinned} accent="amber" />
         </section>
 
 
-        <section className="panel rainfall-panel">
+        <section className="panel rainfall-panel" id="rainfall-section">
           <div className="panel-heading">
             <div><div className="panel-kicker">RAINFALL DATA ENGINE</div><h2>Rainfall time-series analysis</h2></div>
             <div className="rainfall-actions">
@@ -504,7 +504,7 @@ export default function App() {
             </div>
           )}
           {scenarios && (
-            <div className="scenario-results">
+            <div className="scenario-results" id="scenario-results">
               <div className="hydrograph-heading"><div><div className="panel-kicker">SENSITIVITY ANALYSIS</div><h3>Rainfall scenario comparison</h3></div></div>
               <div className="rainfall-table-wrap">
                 <table className="rainfall-table">
@@ -519,7 +519,7 @@ export default function App() {
           )}
         </section>
 
-        <section className="analysis-grid">
+        <section className="analysis-grid" id="gis-section">
           <div className="panel runoff-panel">
             <div className="panel-heading">
               <div><div className="panel-kicker">HYDROLOGY ENGINE</div><h2>Event runoff calculator</h2></div>
