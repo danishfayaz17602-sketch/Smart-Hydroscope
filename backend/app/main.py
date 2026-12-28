@@ -1,6 +1,7 @@
 """HydroScope FastAPI application."""
 from fastapi import FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import Response\nimport json
+from fastapi.responses import Response
+import json
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.schemas import (
