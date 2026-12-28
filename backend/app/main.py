@@ -101,3 +101,21 @@ async def analyse_rainfall(file: UploadFile = File(...)) -> dict:
         return analyse_rainfall_csv(csv_text)
     except RainfallCSVError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/v1/rainfall/demo")
+def analyse_demo_rainfall() -> dict:
+    """Analyse the bundled synthetic rainfall series for dashboard demonstration."""
+    from pathlib import Path
+
+    sample_path = Path(__file__).resolve().parents[1] / "data" / "sample_rainfall.csv"
+    try:
+        csv_text = sample_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise HTTPException(status_code=503, detail="Demo rainfall dataset is unavailable") from exc
+    try:
+        result = analyse_rainfall_csv(csv_text)
+    except RainfallCSVError as exc:
+        raise HTTPException(status_code=500, detail="Bundled demo rainfall dataset failed validation") from exc
+    result["dataset_label"] = "Synthetic demonstration dataset — not observed rainfall"
+    return result
