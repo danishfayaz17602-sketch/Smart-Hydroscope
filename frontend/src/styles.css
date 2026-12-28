@@ -214,3 +214,24 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .dem-inputs label { display:block; color:#9db0c1; font-size:9px; }
 .dem-inputs input { display:block; width:100%; height:32px; margin-top:5px; padding:0 8px; color:#e2edf5; border:1px solid #30465c; border-radius:5px; background:#0f1c2b; font:10px "DM Mono",monospace; }
 @media (max-width:760px) { .dem-inputs { grid-template-columns:1fr; } }
+
+
+.hydrograph-controls { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) auto; align-items:end; gap:10px; margin-top:18px; padding-top:14px; border-top:1px solid var(--line); }
+.hydrograph-controls label { display:block; color:#9db0c1; font-size:9px; }
+.hydrograph-controls input { display:block; width:100%; height:34px; margin-top:5px; padding:0 9px; color:#e2edf5; border:1px solid #30465c; border-radius:5px; background:#0f1c2b; font:10px "DM Mono",monospace; }
+.hydrograph-results,.scenario-results { margin-top:18px; padding-top:15px; border-top:1px solid var(--line); }
+.hydrograph-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.hydrograph-heading h3 { margin:4px 0 0; color:#dce8f1; font-size:14px; }
+.hydrograph-heading > span { color:#8eabba; font:10px "DM Mono",monospace; }
+.hydrograph-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin-top:12px; }
+.hydrograph-metrics > div { padding:10px; border-radius:6px; background:#101e2e; }
+.hydrograph-metrics span { display:block; color:#8197aa; font:8px "DM Mono",monospace; }
+.hydrograph-metrics b { display:block; margin-top:6px; color:#a8dcd7; font:600 12px Manrope,sans-serif; }
+.hydrograph-chart { display:flex; align-items:flex-end; gap:2px; height:150px; margin-top:14px; padding:10px 8px 0; border:1px solid var(--line); border-radius:6px; background:rgba(12,27,42,.45); }
+.hydrograph-point { display:flex; flex:1; min-width:1px; height:100%; align-items:flex-end; }
+.hydrograph-point div { width:100%; min-height:1px; border-radius:2px 2px 0 0; background:linear-gradient(180deg,#69cfc1,#317f9a); }
+.scenario-results .rainfall-table-wrap { max-height:240px; }
+@media (max-width:760px) {
+ .hydrograph-controls { grid-template-columns:1fr; }
+ .hydrograph-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
