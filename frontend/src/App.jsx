@@ -31,6 +31,19 @@ async function apiPost(path, body) {
   return payload;
 }
 
+
+async function apiUpload(path, file) {
+  const form = new FormData();
+  form.append("file", file);
+  const response = await fetch(path, { method: "POST", body: form });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = typeof payload.detail === "string" ? payload.detail : "Rainfall CSV analysis failed.";
+    throw new Error(detail);
+  }
+  return payload;
+}
+
 function Metric({ label, value, unit, icon: Icon, accent = "blue" }) {
   return (
     <div className="metric-card">
@@ -81,6 +94,25 @@ export default function App() {
       setError(err.message || "Unable to calculate runoff.");
     } finally {
       setRunoffBusy(false);
+    }
+  }
+
+  async function loadDemoRainfall() {
+    setError("");
+    setNotice("");
+    setRainfallBusy(true);
+    try {
+      const response = await fetch("/api/v1/rainfall/demo");
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(typeof payload.detail === "string" ? payload.detail : "Unable to load demo rainfall data.");
+      }
+      setRainfallAnalysis(payload);
+      setNotice("Synthetic demo rainfall loaded. This dataset is illustrative, not observed rainfall.");
+    } catch (err) {
+      setError(err.message || "Unable to load demo rainfall data.");
+    } finally {
+      setRainfallBusy(false);
     }
   }
 
@@ -136,13 +168,14 @@ export default function App() {
   }
 
   function exportResults() {
-    if (!runoff && !areaResult) return;
+    if (!runoff && !areaResult && !rainfallAnalysis) return;
     const report = {
       generated_at: new Date().toISOString(),
       platform: "HydroScope MVP",
       status: "Decision-support estimate; not a validated flood forecast.",
       runoff_analysis: runoff,
       catchment_analysis: areaResult,
+      rainfall_analysis: rainfallAnalysis,
     };
     const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -208,10 +241,15 @@ export default function App() {
         <section className="panel rainfall-panel">
           <div className="panel-heading">
             <div><div className="panel-kicker">RAINFALL DATA ENGINE</div><h2>Rainfall time-series analysis</h2></div>
-            <label className="upload-button">
-              <FileJson size={15} /> {rainfallBusy ? "Analysing…" : "Upload rainfall CSV"}
-              <input type="file" accept=".csv,text/csv" onChange={analyseRainfallFile} hidden disabled={rainfallBusy} />
-            </label>
+            <div className="rainfall-actions">
+              <button className="text-button" type="button" onClick={loadDemoRainfall} disabled={rainfallBusy}>
+                {rainfallBusy ? "Loading…" : "Load demo data"}
+              </button>
+              <label className="upload-button">
+                <FileJson size={15} /> {rainfallBusy ? "Analysing…" : "Upload rainfall CSV"}
+                <input type="file" accept=".csv,text/csv" onChange={analyseRainfallFile} hidden disabled={rainfallBusy} />
+              </label>
+            </div>
           </div>
           <p className="panel-description">
             Import interval rainfall observations, inspect data quality, identify time gaps, and review daily totals.
