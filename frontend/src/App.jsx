@@ -1,0 +1,284 @@
+import { useMemo, useState } from "react";
+import {
+  Activity, ArrowDownToLine, CloudRain, Compass, Droplets, FileJson,
+  Gauge, Layers3, MapPinned, RefreshCw, ShieldCheck, Waves,
+} from "lucide-react";
+import CatchmentMap from "./components/CatchmentMap.jsx";
+
+const SAMPLE_GEOJSON = {
+  type: "Feature",
+  properties: { name: "Illustrative test boundary — not an actual watershed" },
+  geometry: {
+    type: "Polygon",
+    coordinates: [[
+      [74.80, 34.05], [74.82, 34.05], [74.82, 34.07],
+      [74.80, 34.07], [74.80, 34.05],
+    ]],
+  },
+};
+
+async function apiPost(path, body) {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = typeof payload.detail === "string" ? payload.detail : "Request failed. Check the input and API service.";
+    throw new Error(detail);
+  }
+  return payload;
+}
+
+function Metric({ label, value, unit, icon: Icon, accent = "blue" }) {
+  return (
+    <div className="metric-card">
+      <div className={`metric-icon ${accent}`}><Icon size={17} /></div>
+      <div className="metric-copy">
+        <span>{label}</span><strong>{value}</strong><small>{unit}</small>
+      </div>
+    </div>
+  );
+}
+
+export default function App() {
+  const [rainfall, setRainfall] = useState("100");
+  const [curveNumber, setCurveNumber] = useState("75");
+  const [area, setArea] = useState("2");
+  const [abstraction, setAbstraction] = useState("0.2");
+  const [runoff, setRunoff] = useState(null);
+  const [runoffBusy, setRunoffBusy] = useState(false);
+  const [geometry, setGeometry] = useState(null);
+  const [areaResult, setAreaResult] = useState(null);
+  const [mapBusy, setMapBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const runoffPercent = useMemo(
+    () => runoff ? Math.max(0, Math.min(100, runoff.runoff_fraction * 100)) : 0,
+    [runoff],
+  );
+
+  async function calculateRunoff(event) {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+    setRunoffBusy(true);
+    try {
+      const payload = {
+        rainfall_mm: Number(rainfall),
+        curve_number: Number(curveNumber),
+        initial_abstraction_ratio: Number(abstraction),
+      };
+      if (area.trim() !== "") payload.area_km2 = Number(area);
+      const result = await apiPost("/api/v1/hydrology/scs-cn", payload);
+      setRunoff(result);
+      setNotice("Runoff calculation completed.");
+    } catch (err) {
+      setError(err.message || "Unable to calculate runoff.");
+    } finally {
+      setRunoffBusy(false);
+    }
+  }
+
+  async function loadGeometry(geojson) {
+    setError("");
+    setNotice("");
+    setMapBusy(true);
+    try {
+      const result = await apiPost("/api/v1/gis/area", { geojson });
+      setGeometry(geojson);
+      setAreaResult(result);
+      setNotice("Catchment geometry analysed successfully.");
+    } catch (err) {
+      setError(err.message || "Unable to analyse this GeoJSON.");
+    } finally {
+      setMapBusy(false);
+    }
+  }
+
+  async function handleFile(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      if (file.size > 10 * 1024 * 1024) throw new Error("GeoJSON file must be 10 MB or smaller.");
+      const parsed = JSON.parse(await file.text());
+      await loadGeometry(parsed);
+    } catch (err) {
+      setError(err instanceof SyntaxError ? "The selected file is not valid JSON." : err.message);
+    }
+    event.target.value = "";
+  }
+
+  function exportResults() {
+    if (!runoff && !areaResult) return;
+    const report = {
+      generated_at: new Date().toISOString(),
+      platform: "HydroScope MVP",
+      status: "Decision-support estimate; not a validated flood forecast.",
+      runoff_analysis: runoff,
+      catchment_analysis: areaResult,
+    };
+    const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "hydroscope-analysis.json";
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="brand">
+          <div className="brand-mark"><Waves size={23} /></div>
+          <div><strong>HydroScope</strong><span>WATERSHED INTELLIGENCE</span></div>
+        </div>
+        <div className="workspace-label">WORKSPACE</div>
+        <div className="nav-item active"><Activity size={17} /> Overview</div>
+        <div className="nav-item"><CloudRain size={17} /> Rainfall & runoff</div>
+        <div className="nav-item"><Layers3 size={17} /> Catchment GIS</div>
+        <div className="nav-item disabled"><Gauge size={17} /> Flood scenarios <small>PLANNED</small></div>
+        <div className="sidebar-bottom">
+          <div className="api-status"><span className="status-dot" /> Local analysis workspace</div>
+          <div className="version-label">HYDROSCOPE · MVP 0.1.0</div>
+        </div>
+      </aside>
+
+      <main className="main-content">
+        <header className="topbar">
+          <div className="breadcrumb">Workspace <span>/</span> <b>Overview</b></div>
+          <div className="topbar-right">
+            <span className="environment"><span /> DEVELOPMENT</span><span className="avatar">HS</span>
+          </div>
+        </header>
+
+        <section className="page-heading">
+          <div>
+            <div className="eyebrow"><Compass size={14} /> HYDROLOGIC ANALYSIS WORKSPACE</div>
+            <h1>Watershed overview</h1>
+            <p>Explore catchment geometry and estimate event runoff using transparent engineering methods.</p>
+          </div>
+          <button className="export-button" onClick={exportResults} disabled={!runoff && !areaResult}>
+            <ArrowDownToLine size={16} /> Export analysis
+          </button>
+        </section>
+
+        {(error || notice) && (
+          <div className={error ? "alert error-alert" : "alert success-alert"}>
+            <span>{error || notice}</span>
+            <button onClick={() => { setError(""); setNotice(""); }} aria-label="Dismiss">×</button>
+          </div>
+        )}
+
+        <section className="metrics-grid">
+          <Metric label="EVENT RAINFALL" value={runoff ? runoff.rainfall_mm.toFixed(1) : "—"} unit="millimetres" icon={CloudRain} accent="cyan" />
+          <Metric label="DIRECT RUNOFF" value={runoff ? runoff.runoff_mm.toFixed(2) : "—"} unit="millimetres" icon={Droplets} accent="teal" />
+          <Metric label="RUNOFF VOLUME" value={runoff?.runoff_volume_m3 != null ? runoff.runoff_volume_m3.toLocaleString("en-IN", { maximumFractionDigits: 0 }) : "—"} unit="cubic metres" icon={Waves} accent="violet" />
+          <Metric label="CATCHMENT AREA" value={areaResult ? areaResult.area_km2.toFixed(3) : "—"} unit="square kilometres" icon={MapPinned} accent="amber" />
+        </section>
+
+        <section className="analysis-grid">
+          <div className="panel runoff-panel">
+            <div className="panel-heading">
+              <div><div className="panel-kicker">HYDROLOGY ENGINE</div><h2>Event runoff calculator</h2></div>
+              <span className="method-chip">SCS · CN METHOD</span>
+            </div>
+            <p className="panel-description">Estimate direct-runoff depth from an event rainfall total and a user-selected Curve Number.</p>
+            <form onSubmit={calculateRunoff}>
+              <div className="form-grid">
+                <label>Rainfall depth <span>mm</span>
+                  <input type="number" min="0" max="2000" step="0.1" value={rainfall} onChange={(e) => setRainfall(e.target.value)} required />
+                </label>
+                <label>Curve Number <span>CN</span>
+                  <input type="number" min="1" max="100" step="0.1" value={curveNumber} onChange={(e) => setCurveNumber(e.target.value)} required />
+                </label>
+                <label>Catchment area <span>km² · optional</span>
+                  <input type="number" min="0.000001" step="any" value={area} onChange={(e) => setArea(e.target.value)} placeholder="e.g. 2.5" />
+                </label>
+                <label>Initial abstraction ratio <span>Ia / S</span>
+                  <select value={abstraction} onChange={(e) => setAbstraction(e.target.value)}>
+                    <option value="0.2">0.20 · conventional assumption</option>
+                    <option value="0.05">0.05 · alternative assumption</option>
+                    <option value="0.1">0.10</option>
+                  </select>
+                </label>
+              </div>
+              <div className="form-footnote"><ShieldCheck size={14} /> CN must be selected from suitable soil and land-use conditions.</div>
+              <button className="primary-button" type="submit" disabled={runoffBusy}>
+                {runoffBusy ? <RefreshCw className="spin" size={16} /> : <Activity size={16} />}
+                {runoffBusy ? "Calculating…" : "Calculate event runoff"}
+              </button>
+            </form>
+
+            {runoff && (
+              <div className="result-block">
+                <div className="result-head"><span>CALCULATION RESULT</span><b>{runoff.runoff_mm.toFixed(2)} mm runoff</b></div>
+                <div className="runoff-track"><div style={{ width: `${runoffPercent}%` }} /></div>
+                <div className="track-labels"><span>0% rainfall</span><span>{runoffPercent.toFixed(1)}% converted to runoff</span></div>
+                <div className="result-facts">
+                  <div><span>Potential retention (S)</span><b>{runoff.potential_retention_mm.toFixed(2)} mm</b></div>
+                  <div><span>Initial abstraction (Ia)</span><b>{runoff.initial_abstraction_mm.toFixed(2)} mm</b></div>
+                  {runoff.runoff_volume_m3 != null && <div><span>Estimated runoff volume</span><b>{runoff.runoff_volume_m3.toLocaleString("en-IN", { maximumFractionDigits: 1 })} m³</b></div>}
+                </div>
+                <p className="result-caveat">Event runoff estimate only. This does not calculate peak discharge, flood depth, or timing.</p>
+              </div>
+            )}
+          </div>
+
+          <div className="panel map-panel">
+            <div className="panel-heading">
+              <div><div className="panel-kicker">GEOSPATIAL WORKSPACE</div><h2>Catchment boundary</h2></div>
+              <span className="live-chip"><span /> MAP VIEW</span>
+            </div>
+            <div className="map-toolbar">
+              <div><MapPinned size={15} /><span>{areaResult ? areaResult.geometry_type : "No boundary loaded"}</span></div>
+              <label className="upload-button">
+                <FileJson size={15} /> Import GeoJSON
+                <input type="file" accept=".json,.geojson,application/geo+json,application/json" onChange={handleFile} hidden />
+              </label>
+            </div>
+            <CatchmentMap geometry={geometry?.type === "Feature" ? geometry.geometry : geometry} />
+            <div className="map-footer">
+              <span>{mapBusy ? "Analysing geometry…" : areaResult ? "WGS84 geodesic measurement" : "Awaiting GeoJSON boundary"}</span>
+              <button className="text-button" onClick={() => loadGeometry(SAMPLE_GEOJSON)} disabled={mapBusy}>Load sample boundary</button>
+            </div>
+            {areaResult && (
+              <div className="area-summary">
+                <div><span>AREA</span><b>{areaResult.area_km2.toFixed(4)} km²</b></div>
+                <div><span>HECTARES</span><b>{areaResult.area_hectares.toFixed(2)} ha</b></div>
+                <div><span>PERIMETER</span><b>{areaResult.perimeter_km.toFixed(2)} km</b></div>
+              </div>
+            )}
+          </div>
+        </section>
+
+        <section className="bottom-grid">
+          <div className="panel method-panel">
+            <div className="panel-heading"><div><div className="panel-kicker">MODEL TRANSPARENCY</div><h2>How the estimate works</h2></div></div>
+            <div className="equation-card">
+              <div><span>Potential retention</span><code>S = 25400 / CN − 254</code></div>
+              <div><span>Initial abstraction</span><code>Ia = λ × S</code></div>
+              <div><span>Direct runoff</span><code>Q = (P − Ia)² / (P − Ia + S)</code></div>
+            </div>
+            <p className="small-note">All depths are in millimetres. Runoff volume = Q × area × 1,000 when area is in km². The default λ is 0.2.</p>
+          </div>
+          <div className="panel roadmap-panel">
+            <div className="panel-heading"><div><div className="panel-kicker">PRODUCT ROADMAP</div><h2>Analysis modules</h2></div></div>
+            <div className="roadmap-row complete"><span className="roadmap-check">✓</span><div><b>Runoff & catchment geometry</b><small>Available in MVP</small></div><span className="state-label">ACTIVE</span></div>
+            <div className="roadmap-row"><span className="roadmap-number">02</span><div><b>Rainfall data processing</b><small>CSV import, quality checks, time series</small></div><span className="state-label planned">NEXT</span></div>
+            <div className="roadmap-row"><span className="roadmap-number">03</span><div><b>Terrain & drainage analysis</b><small>DEM, flow direction, accumulation</small></div><span className="state-label planned">PLANNED</span></div>
+            <div className="roadmap-row"><span className="roadmap-number">04</span><div><b>Hydrographs & flood scenarios</b><small>Model selection, calibration, validation</small></div><span className="state-label planned">PLANNED</span></div>
+          </div>
+        </section>
+
+        <footer className="app-footer">
+          <span>HydroScope <b>·</b> An engineering decision-support prototype</span>
+          <span><ShieldCheck size={13} /> Not an official flood warning system</span>
+        </footer>
+      </main>
+    </div>
+  );
+}
