@@ -199,3 +199,12 @@ button:disabled { opacity: .5; cursor: not-allowed; }
   .rainfall-chart { gap:10px; padding-inline:7px; }
   .rainfall-bar-column span { font-size:8px; }
 }
+
+
+.dem-actions { display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin-top:12px; padding-top:11px; border-top:1px solid var(--line); }
+.dem-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-top:12px; }
+.dem-summary > div:not(.dataset-label) { padding:10px; border-radius:6px; background:#101e2e; }
+.dem-summary span { display:block; color:#8197aa; font:9px "DM Mono",monospace; }
+.dem-summary b { display:block; margin-top:6px; color:#e3edf5; font:600 12px Manrope,sans-serif; }
+.dem-summary .dataset-label,.dem-summary .small-note { grid-column:1 / -1; }
+@media (max-width:760px) { .dem-summary { grid-template-columns:1fr; } }
