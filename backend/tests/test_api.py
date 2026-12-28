@@ -298,3 +298,27 @@ def test_dem_api_rejects_non_geotiff_upload():
         files={"file": ("terrain.csv", b"not a raster", "text/csv")},
     )
     assert response.status_code == 422
+
+
+
+def test_dem_api_accepts_generated_geotiff_upload():
+    dem_bytes, longitude, latitude = create_demo_dem()
+    response = client.post(
+        "/api/v1/gis/dem/watershed",
+        params={
+            "outlet_longitude": longitude,
+            "outlet_latitude": latitude,
+            "snap_distance_cells": 2,
+        },
+        files={"file": ("synthetic-dem.tif", dem_bytes, "image/tiff")},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["area_km2"] > 0
+    assert body["geometry"]["type"] in {"Polygon", "MultiPolygon"}
+
+
+def test_dem_rejects_snap_radius_above_limit():
+    dem_bytes, longitude, latitude = create_demo_dem()
+    with pytest.raises(DEMError, match="between 0 and 10"):
+        analyse_dem_watershed(dem_bytes, longitude, latitude, snap_distance_cells=11)
