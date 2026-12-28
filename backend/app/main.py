@@ -1,5 +1,6 @@
 """HydroScope FastAPI application."""
 from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.responses import Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.schemas import (
@@ -85,7 +86,10 @@ async def analyse_rainfall(file: UploadFile = File(...)) -> dict:
     if not file.filename or not file.filename.lower().endswith(".csv"):
         raise HTTPException(status_code=422, detail="Upload a .csv file")
 
-    raw_bytes = await file.read(2_000_001)
+    try:
+        raw_bytes = await file.read(2_000_001)
+    finally:
+        await file.close()
     if len(raw_bytes) > 2_000_000:
         raise HTTPException(status_code=413, detail="CSV file must be 2 MB or smaller")
 
@@ -119,3 +123,21 @@ def analyse_demo_rainfall() -> dict:
         raise HTTPException(status_code=500, detail="Bundled demo rainfall dataset failed validation") from exc
     result["dataset_label"] = "Synthetic demonstration dataset — not observed rainfall"
     return result
+
+
+
+@app.get("/api/v1/rainfall/sample.csv")
+def download_sample_rainfall() -> Response:
+    """Download the bundled synthetic hourly rainfall CSV."""
+    from pathlib import Path
+
+    sample_path = Path(__file__).resolve().parents[1] / "data" / "sample_rainfall.csv"
+    try:
+        content = sample_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise HTTPException(status_code=503, detail="Sample rainfall CSV is unavailable") from exc
+    return Response(
+        content=content,
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="hydroscope-sample-rainfall.csv"'},
+    )
