@@ -5,6 +5,33 @@ HydroScope is a geospatial water-resources analytics platform. The platform comb
 
 > **Engineering status:** MVP / decision-support prototype. Results are not a substitute for a validated hydrologic or hydraulic study, official flood warning, or professional engineering judgement.
 
+## Try version 0.4
+
+Start the stack with `docker compose up --build`, open [the dashboard](http://localhost:5173) and select **Run full demo**. Save any work first. No uploads or API keys are needed. The samples are synthetic. They exercise the software without representing conditions at the displayed coordinates.
+
+1. Inspect the 48 hourly rainfall intervals, direct runoff and five sensitivity cases. The 69.3 mm example should produce approximately 20.01 mm of direct runoff.
+2. Review the DEM boundary and inferred streams. Compare the event peak with the rectangular channel capacity.
+3. In **Basin calibration**, inspect the 48 training events and 12 held-out events. Change the separate test storm, select **Fit & evaluate**, then optionally copy that peak into the channel check.
+4. In **Surface water depth**, vary the effective rain pulse, select **Map depth**, inspect the cells and download the projected GeoTIFF in metres.
+5. Choose **Export analysis** for JSON or **Print / PDF** to save the report. **Save snapshot** requires PostGIS and accepts up to 1 MB. Download saved JSON from **Analysis history**.
+
+These are separate experiments. Only the demo hydrograph and channel check share a peak by default. A model fitted to uploaded event records is specific to that basin. It does not silently change the event calculator or drive the depth raster.
+
+### Experimental API
+
+| Method and path | Inputs | Results |
+|---|---|---|
+| GET `/api/v1/models/sample.csv` | None | Synthetic event template |
+| POST `/api/v1/models/evaluate` | Query `rainfall_mm`, `duration_hr` and optional multipart `file` | Fitted CN, peak estimate, chronological test pairs, MAE, RMSE, NSE, baseline |
+| POST `/api/v1/hydraulics/channel` | JSON `width_m`, `depth_m`, `roughness`, `slope`, `peak_m3s` | Bankfull discharge, velocity and capacity margin |
+| POST `/api/v1/hydraulics/surface` | Query `excess_mm`, `minutes`, `roughness` and optional DEM | Peak-depth array, GeoTIFF, water balance, watershed and drainage network |
+
+Omitting a file selects the labelled demo. For calibration, use a UTF-8 CSV of at most 1 MB with header `date,rainfall_mm,duration_hr,runoff_mm,peak_m3s`. Supply 20–5,000 independent storms from one site, one per unique ISO date (YYYY-MM-DD). Separate baseflow first. Check storm boundaries, sensor quality and units. Rainfall is in (0, 2000] mm, duration in [0.1, 720] hours, direct runoff in [0, rainfall] mm and peak flow in [0, 1000000] m³/s. Use the event template, which differs from the interval rainfall file.
+
+For the surface endpoint, provide a north-up, projected GeoTIFF in metres with at most 10,000 cells and 1–500 m cell dimensions. Include query parameters `outlet_longitude`, `outlet_latitude` in WGS84 and optionally `snap_distance_cells` (0–10). The dashboard reads these from the GIS panel. The surface pulse accepts 0–500 mm of effective rainfall over 1–60 whole minutes, with Manning's n from 0.01 to 0.3.
+
+See [methods and numerical limits](docs/engineering-methods.md) and [optional operator access](SECURITY.md).
+
 ## Implemented capabilities
 
 - Rainfall ingestion, quality control and daily aggregation.
@@ -78,7 +105,7 @@ python -m venv .venv
 # Windows PowerShell: .venv\Scripts\Activate.ps1
 # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-PYTHONPATH=. uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 API docs: http://127.0.0.1:8000/docs
@@ -89,7 +116,7 @@ In a second terminal:
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
@@ -102,14 +129,14 @@ Backend:
 ```bash
 cd backend
 pip install -r requirements.txt
-PYTHONPATH=. pytest -q
+python -m pytest -q
 ```
 
 Frontend production build:
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run build
 ```
 
@@ -199,7 +226,7 @@ docker-compose.yml        Local frontend, API, and PostGIS services
 4. Event hydrograph generation with documented unit hydrograph/model assumptions (implemented in MVP 0.3).
 5. PostGIS analysis history (implemented in MVP 0.3).
 6. Rainfall-depth sensitivity scenarios (implemented in MVP 0.3).
-7. Calibration/validation workflows, uncertainty reporting, and two-dimensional flood extent remain future work requiring observed data and a validated hydraulic model.
+7. Version 0.4 adds event calibration, held-out ML evaluation, drainage mapping, hydraulic screening, printable reports and optional operator access. Field validation and predictive uncertainty assessment require additional site data.
 
 ## Contributing
 
@@ -245,7 +272,7 @@ Rainfall multipliers in the scenario tool are deterministic sensitivity cases. T
 
 ## Runtime and deployment notes
 
-- Analysis snapshots are persisted in PostGIS when the API is configured with `DATABASE_URL`. There is no user authentication or per-user access control in this MVP; do not expose it publicly with sensitive data.
+- Analysis snapshots are persisted in PostGIS when the API is configured with `DATABASE_URL`. An optional shared operator password protects the API. History is shared. Keep this build on a trusted machine.
 - Map tiles are provided by OpenStreetMap's public tile service. Respect its tile usage policy; use a suitable tile provider for sustained production traffic.
 - No public production URL is configured in this repository. Deploy the Compose stack behind HTTPS and a managed secret store before sharing it publicly.
 - Replace local development passwords and restrict database/API exposure before any deployment outside a trusted local machine.
@@ -253,6 +280,6 @@ Rainfall multipliers in the scenario tool are deterministic sensitivity cases. T
 
 ## Model scope and future validation
 
-HydroScope currently implements deterministic, interpretable hydrologic methods. It does **not** include a trained machine-learning flood predictor, calibrated basin model, hydraulic solver, flood-depth raster, or official warning service. A credible ML component requires a traceable historical dataset with rainfall, discharge/flood labels, spatial and temporal coverage, and independent validation. Training a model on fabricated demonstration data would create misleading results, so no synthetic-data ML model is presented as operational.
+HydroScope fits the model on demand and discards its weights after each call. It has no pre-trained field model, independently verified flood forecast or public warning service. Retain original input files and check the recorded input hashes to reproduce calibration and terrain experiments.
 
-Before using outputs in engineering decisions, calibrate the Curve Number and time of concentration against catchment observations, compare hydrographs with measured discharge, test DEM boundaries against authoritative hydrography, and quantify parameter and data uncertainty.
+Before engineering use, validate the catchment and rainfall data, check the event model against independent observations and compare simulated depths with surveys and measured inundation. Quantify uncertainty and obtain qualified review.

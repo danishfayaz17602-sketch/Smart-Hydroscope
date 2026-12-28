@@ -48,4 +48,30 @@ GeoJSON polygon and multipolygon coordinates are interpreted as WGS84 longitude/
 - Validate DEM-derived boundaries against authoritative topographic data and hydrography.
 - Record uncertainty and model version with every reported result.
 
-HydroScope does not currently provide a trained ML predictor, calibrated operational basin model, hydraulic solver, flood-depth map, or public warning service. Synthetic data is for software demonstration and tests only.
+## Calibration and event prediction
+
+Sort events by date. Use the earliest floor(0.8 × N) events for fitting only. Select the integer CN in [1, 100] minimizing mean squared runoff error using Ia/S = 0.2. The first minimizing CN wins ties. Reject training data with constant rainfall, runoff or peak flow, or no identifiable response. Duration and peak labels are basin-specific.
+
+Form predictors from storm rainfall P, duration T, P/T, fitted direct runoff Q and Q/T. Standardize using training means and standard deviations, leaving constant columns at zero. Solve the centered ridge normal equations with penalty 1 and an unpenalized intercept. Clip estimated peaks at zero. Flag a scenario when a feature falls outside its training range. A scenario uses the storm totals supplied by the operator and is not a forecast of future rainfall.
+
+Score against the remaining events. MAE is the mean absolute residual. RMSE is the square root of the mean squared residual. Both use the target's units. NSE is one minus the ratio of squared residual sum to the reference sum of squares around its mean. It is null for negligible reference variance. The peak baseline uses the training mean. Repeated tuning against the holdout invalidates its interpretation as an unseen test. Retain independent events for final validation.
+
+The bundled generator uses a fixed seed, an SCS-derived response with varying CN, and a duration-dependent synthetic peak. Scores on these data measure software behavior on a related mathematical process and have no evidential value for a real site.
+
+## Channel and drainage checks
+
+For width b and bankfull depth y, area A = by, wetted perimeter = b + 2y and hydraulic radius R = A/(b + 2y). Manning's SI velocity is R^(2/3) × sqrt(slope) / n. Capacity equals A times velocity. Margin equals capacity minus the supplied peak. The calculation assumes a rectangular prismatic reach and steady uniform flow. It does not account for freeboard, structures or backwater.
+
+The D8 network retains links from contributing cells with at least 3% of basin cells upstream, rounded up with a minimum of five. Exclude the outlet's downstream link. Divide total projected link length in km by basin area in km² to obtain drainage density. For display, include vectors only for 1–2,000 links. This area threshold is illustrative. Validate against local hydrography.
+
+## Depth screening
+
+The experimental solver uses a simplified [Manning diffusion-wave approximation](https://www.hec.usace.army.mil/confluence/rasdocs/hecras/latest/technical-reference/hydraulic-equations/diffusive-wave-equation). It is a custom explicit calculation. It has not been benchmarked against HEC-RAS.
+
+1. Use the filled DEM for the D8 mask and the original elevations for surface water. Start dry. Treat the mask boundary as closed and drain the snapped outlet completely at every step.
+2. Apply the specified excess uniformly over the pulse and simulate the same duration again without rain. The time step is two seconds.
+3. Exchange water across each horizontal and vertical face. For center spacing L and surface level difference ΔH, the donor depth transfer is dt × h^(5/3) × sqrt(|ΔH| / L) / (n × L). Here h is the higher water surface minus the higher bed, floored at zero.
+4. Limit each transfer by one quarter of donor depth and one eighth of the absolute head difference. Simultaneous equal-and-opposite transfers conserve water. The solver reports steps on which any face was limited. Frequent limiting biases timing and depth. Balance error is input minus final storage and drainage.
+5. Export maximum depth per cell in metres with the original transform and CRS. GeoTIFF nodata is −9999. The browser grid rounds to mm and uses −1 for excluded cells. Area reaching 5 cm uses unrounded depths.
+
+Peaks occur at different times. No momentum, pipes, channel overflow, boundary inflows, downstream stages or explicit infiltration are modeled. Four-face routing can isolate diagonally connected cells in a D8 watershed. Survey datum, vertical units, time-step and grid convergence, outlet assumptions and local calibration require independent checks. The result is unsuitable for emergency response, evacuation, design or hazard zoning.

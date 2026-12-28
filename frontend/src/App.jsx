@@ -3,6 +3,7 @@ import {
   Activity, ArrowDownToLine, CloudRain, Compass, Droplets, FileJson,
   Gauge, Layers3, MapPinned, RefreshCw, ShieldCheck, Waves,
 } from "lucide-react";
+import AnalysisLab, { experiment } from "./components/AnalysisLab.jsx";
 import CatchmentMap from "./components/CatchmentMap.jsx";
 
 const SAMPLE_GEOJSON = {
@@ -82,6 +83,50 @@ export default function App() {
   const [history, setHistory] = useState([]);
   const [historyBusy, setHistoryBusy] = useState(false);
 
+  const [lab, setLab] = useState({});
+  const [demoKey, setDemoKey] = useState(0);
+  const [demoBusy, setDemoBusy] = useState(false);
+  const hasResults = Boolean(runoff || areaResult || rainfallAnalysis || watershedResult || Object.values(lab).some(Boolean));
+
+  async function runExample() {
+    setDemoBusy(true);
+    setNotice("");
+    setError("");
+    try {
+      const [rainResponse, terrain, model] = await Promise.all([
+        fetch("/api/v1/rainfall/demo"),
+        experiment("hydraulics/surface", { excess_mm: 45, minutes: 30, roughness: 0.04 }),
+        experiment("models/evaluate", { rainfall_mm: 85, duration_hr: 8 }),
+      ]);
+      if (!rainResponse.ok) throw new Error("Demo rainfall is unavailable.");
+      const rain = await rainResponse.json();
+      const settings = { area_km2: terrain.area_km2, curve_number: 75, initial_abstraction_ratio: 0.2 };
+      const event = { ...settings, time_of_concentration_hr: 3, rainfall_series: rain.series };
+      const [flow, cases, depth] = await Promise.all([
+        apiPost("/api/v1/hydrology/hydrograph", event),
+        apiPost("/api/v1/hydrology/scenarios", event),
+        apiPost("/api/v1/hydrology/scs-cn", { ...settings, rainfall_mm: rain.total_rainfall_mm }),
+      ]);
+      const channel = await apiPost("/api/v1/hydraulics/channel", {
+        width_m: 4, depth_m: 1.2, slope: 0.002, roughness: 0.035, peak_m3s: Number(flow.peak_discharge_m3s.toFixed(5)),
+      });
+      const { surface, ...watershedData } = terrain;
+      setArea(String(terrain.area_km2));
+      setRainfall(String(rain.total_rainfall_mm));
+      setAbstraction("0.2"); setCurveNumber("75"); setTimeOfConcentration("3");
+      setRainfallAnalysis(rain); setRunoff(depth); setScenarios(cases); setHydrograph(flow);
+      setAreaResult(null); setGeometry(null);
+      setWatershed(terrain.geometry); setWatershedResult(watershedData);
+      setLab({ model, terrain, channel });
+      setDemoKey(key => key + 1);
+      setNotice("Synthetic demo loaded. The event hydrograph drives the channel check. The calibration and depth map use separate example storms.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setDemoBusy(false);
+    }
+  }
+
   const runoffPercent = useMemo(
     () => runoff ? Math.max(0, Math.min(100, runoff.runoff_fraction * 100)) : 0,
     [runoff],
@@ -123,7 +168,7 @@ export default function App() {
       if (!response.ok) {
         throw new Error(typeof payload.detail === "string" ? payload.detail : "Unable to load demo rainfall data.");
       }
-      setRainfallAnalysis(payload);
+      setRainfallAnalysis(payload); setRunoff(null);
       setHydrograph(null);
       setScenarios(null);
       setNotice("Synthetic demo rainfall loaded. This dataset is illustrative, not observed rainfall.");
@@ -145,7 +190,7 @@ export default function App() {
         throw new Error("Rainfall CSV must be 2 MB or smaller.");
       }
       const result = await apiUpload("/api/v1/rainfall/analyse", file);
-      setRainfallAnalysis(result);
+      setRainfallAnalysis(result); setRunoff(null);
       setHydrograph(null);
       setScenarios(null);
       setNotice("Rainfall CSV analysed. Review the quality checks before using these observations in a model.");
@@ -246,7 +291,7 @@ export default function App() {
       const result = await apiPost("/api/v1/gis/area", { geojson });
       setGeometry(geojson);
       setAreaResult(result);
-      setArea(result.area_km2.toFixed(6));
+      setArea(result.area_km2.toFixed(6)); setHydrograph(null); setScenarios(null); setRunoff(null);
       setNotice("Catchment geometry analysed successfully. The measured area has been copied to the runoff calculator.");
     } catch (err) {
       setError(err.message || "Unable to analyse this GeoJSON.");
@@ -268,20 +313,25 @@ export default function App() {
     event.target.value = "";
   }
 
-  async function saveAnalysisHistory() {
-    const payload = {
+  function reportData() {
+    return {
       generated_at: new Date().toISOString(),
+      platform: "HydroScope 0.4.0",
+      status: "Experimental analysis. No operational flood warning.",
       rainfall_analysis: rainfallAnalysis,
       runoff_analysis: runoff,
       catchment_analysis: areaResult,
+      catchment_geometry: geometry,
       watershed_analysis: watershedResult,
       hydrograph_analysis: hydrograph,
       rainfall_scenarios: scenarios,
+      experiments: lab,
     };
-    if (!Object.values(payload).some((value) => value != null)) {
-      setError("There is no analysis to save yet.");
-      return;
-    }
+  }
+
+  async function saveAnalysisHistory() {
+    if (!hasResults) return;
+    const payload = reportData();
     setHistoryBusy(true);
     setError("");
     setNotice("");
@@ -315,19 +365,7 @@ export default function App() {
     }
   }
 
-  function exportResults() {
-    if (!runoff && !areaResult && !rainfallAnalysis && !watershedResult) return;
-    const report = {
-      generated_at: new Date().toISOString(),
-      platform: "HydroScope MVP 0.3.0",
-      status: "Decision-support estimate; not a validated flood forecast.",
-      runoff_analysis: runoff,
-      catchment_analysis: areaResult,
-      watershed_analysis: watershedResult,
-      rainfall_analysis: rainfallAnalysis,
-      hydrograph_analysis: hydrograph,
-      rainfall_scenarios: scenarios,
-    };
+  function downloadReport(report) {
     const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -338,7 +376,7 @@ export default function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" aria-busy={demoBusy}>
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-mark"><Waves size={23} /></div>
@@ -349,9 +387,12 @@ export default function App() {
         <a className="nav-item" href="#rainfall-section"><CloudRain size={17} /> Rainfall & runoff</a>
         <a className="nav-item" href="#gis-section"><Layers3 size={17} /> Catchment GIS</a>
         <a className="nav-item" href="#scenario-results"><Gauge size={17} /> Rainfall scenarios</a>
+        <a className="nav-item" href="#model-lab"><Activity size={17} /> Basin calibration</a>
+        <a className="nav-item" href="#channel"><Droplets size={17} /> Channel capacity</a>
+        <a className="nav-item" href="#surface"><Waves size={17} /> Depth map</a>
         <div className="sidebar-bottom">
           <div className="api-status"><span className="status-dot" /> Local analysis workspace</div>
-          <div className="version-label">HYDROSCOPE · MVP 0.3.0</div>
+          <div className="version-label">HYDROSCOPE · 0.4.0</div>
         </div>
       </aside>
 
@@ -359,7 +400,7 @@ export default function App() {
         <header className="topbar">
           <div className="breadcrumb">Workspace <span>/</span> <b>Overview</b></div>
           <div className="topbar-right">
-            <span className="environment"><span /> DEVELOPMENT</span><span className="avatar">HS</span>
+            <span className="environment"><span /> EXPERIMENTAL</span><span className="avatar">HS</span>
           </div>
         </header>
 
@@ -371,12 +412,23 @@ export default function App() {
           </div>
           <div className="heading-actions">
             <button className="text-button" type="button" onClick={loadAnalysisHistory} disabled={historyBusy}>{historyBusy ? "Loading…" : "Analysis history"}</button>
-            <button className="text-button" type="button" onClick={saveAnalysisHistory} disabled={historyBusy || (!runoff && !areaResult && !rainfallAnalysis && !watershedResult && !hydrograph && !scenarios)}>{historyBusy ? "Saving…" : "Save snapshot"}</button>
-            <button className="export-button" onClick={exportResults} disabled={!runoff && !areaResult && !rainfallAnalysis && !watershedResult && !hydrograph && !scenarios}>
+            <button className="text-button" type="button" onClick={saveAnalysisHistory} disabled={historyBusy || !hasResults}>{historyBusy ? "Saving…" : "Save snapshot"}</button>
+            <button className="text-button" disabled={!hasResults} onClick={() => window.print()}>Print / PDF</button>
+            <button className="export-button" onClick={() => downloadReport(reportData())} disabled={!hasResults}>
               <ArrowDownToLine size={16} /> Export analysis
             </button>
           </div>
         </section>
+
+        <div className="demo-banner">
+          <div><b>Explore a synthetic watershed</b>
+            <p>Run all modules with sample data. This replaces the current workspace.</p>
+          </div>
+          <button className="lab-button" type="button" disabled={demoBusy || hydrographBusy || rainfallBusy || watershedBusy || runoffBusy || mapBusy} onClick={runExample}>
+            <Waves size={16} />{demoBusy ? "Running demo…" : "Run full demo"}
+          </button>
+        </div>
+        <nav className="jump"><a href="#rainfall-section">Rainfall</a><a href="#gis-section">GIS</a><a href="#model-lab">Calibration</a><a href="#channel">Channel</a><a href="#surface">Depth</a></nav>
 
         {history.length > 0 && (
           <section className="history-strip">
@@ -384,6 +436,7 @@ export default function App() {
             {history.slice(0, 5).map((item) => (
               <div className="history-item" key={item.id}>
                 <span>#{item.id} · {item.analysis_type}</span>
+                <button className="text-button" onClick={() => downloadReport(item.payload)}>Download</button>
                 <time>{new Date(item.created_at).toLocaleString()}</time>
               </div>
             ))}
@@ -397,11 +450,12 @@ export default function App() {
           </div>
         )}
 
+        <div inert={demoBusy ? "" : undefined}>
         <section className="metrics-grid">
           <Metric label="EVENT RAINFALL" value={rainfallAnalysis ? rainfallAnalysis.total_rainfall_mm.toFixed(1) : runoff ? runoff.rainfall_mm.toFixed(1) : "—"} unit="millimetres" icon={CloudRain} accent="cyan" />
-          <Metric label="DIRECT RUNOFF" value={runoff ? runoff.runoff_mm.toFixed(2) : "—"} unit="millimetres" icon={Droplets} accent="teal" />
+          <Metric label="DIRECT RUNOFF" value={hydrograph ? hydrograph.effective_rainfall_mm.toFixed(2) : runoff ? runoff.runoff_mm.toFixed(2) : "—"} unit="millimetres" icon={Droplets} accent="teal" />
           <Metric label="PEAK DISCHARGE" value={hydrograph ? hydrograph.peak_discharge_m3s.toFixed(2) : "—"} unit="cubic metres / second" icon={Gauge} accent="violet" />
-          <Metric label="CATCHMENT AREA" value={watershedResult ? watershedResult.area_km2.toFixed(3) : areaResult ? areaResult.area_km2.toFixed(3) : "—"} unit="square kilometres" icon={MapPinned} accent="amber" />
+          <Metric label="CATCHMENT AREA" value={hydrograph ? hydrograph.area_km2.toFixed(3) : areaResult ? areaResult.area_km2.toFixed(3) : watershedResult ? watershedResult.area_km2.toFixed(3) : "—"} unit="square kilometres" icon={MapPinned} accent="amber" />
         </section>
 
 
@@ -477,9 +531,9 @@ export default function App() {
             <div className="rainfall-empty">No rainfall dataset loaded. Upload a CSV to generate the time-series summary and quality report.</div>
           )}
           <div className="hydrograph-controls" id="scenario-results">
-            <label>Catchment area (km²) <input type="number" min="0.001" step="any" value={area} onChange={(event) => setArea(event.target.value)} /></label>
-            <label>Curve Number <input type="number" min="1" max="100" step="any" value={curveNumber} onChange={(event) => setCurveNumber(event.target.value)} /></label>
-            <label>Time of concentration (h) <input type="number" min="0.01" max="720" step="any" value={timeOfConcentration} onChange={(event) => setTimeOfConcentration(event.target.value)} /></label>
+            <label>Catchment area (km²) <input type="number" min="0.001" step="any" value={area} onChange={(event) => { setArea(event.target.value); setRunoff(null); setHydrograph(null); setScenarios(null); }} /></label>
+            <label>Curve Number <input type="number" min="1" max="100" step="any" value={curveNumber} onChange={(event) => { setCurveNumber(event.target.value); setRunoff(null); setHydrograph(null); setScenarios(null); }} /></label>
+            <label>Time of concentration (h) <input type="number" min="0.01" max="720" step="any" value={timeOfConcentration} onChange={(event) => { setTimeOfConcentration(event.target.value); setHydrograph(null); setScenarios(null); }} /></label>
             <button className="text-button" type="button" onClick={generateHydrologyProducts} disabled={hydrographBusy || !rainfallAnalysis}>
               {hydrographBusy ? "Calculating…" : "Generate hydrograph & scenarios"}
             </button>
@@ -529,16 +583,16 @@ export default function App() {
             <form onSubmit={calculateRunoff}>
               <div className="form-grid">
                 <label>Rainfall depth <span>mm</span>
-                  <input type="number" min="0" max="2000" step="0.1" value={rainfall} onChange={(e) => setRainfall(e.target.value)} required />
+                  <input type="number" min="0" max="2000" step="0.1" value={rainfall} onChange={(e) => { setRainfall(e.target.value); setRunoff(null);  }} required />
                 </label>
                 <label>Curve Number <span>CN</span>
-                  <input type="number" min="1" max="100" step="0.1" value={curveNumber} onChange={(e) => setCurveNumber(e.target.value)} required />
+                  <input type="number" min="1" max="100" step="0.1" value={curveNumber} onChange={(e) => { setCurveNumber(e.target.value); setRunoff(null); setHydrograph(null); setScenarios(null); }} required />
                 </label>
                 <label>Catchment area <span>km² · optional</span>
-                  <input type="number" min="0.000001" step="any" value={area} onChange={(e) => setArea(e.target.value)} placeholder="e.g. 2.5" />
+                  <input type="number" min="0.000001" step="any" value={area} onChange={(e) => { setArea(e.target.value); setRunoff(null); setHydrograph(null); setScenarios(null); }} placeholder="e.g. 2.5" />
                 </label>
                 <label>Initial abstraction ratio <span>Ia / S</span>
-                  <select value={abstraction} onChange={(e) => setAbstraction(e.target.value)}>
+                  <select value={abstraction} onChange={(e) => { setAbstraction(e.target.value); setRunoff(null); setHydrograph(null); setScenarios(null); }}>
                     <option value="0.2">0.20 · conventional assumption</option>
                     <option value="0.05">0.05 · alternative assumption</option>
                     <option value="0.1">0.10</option>
@@ -579,7 +633,7 @@ export default function App() {
                 <input type="file" accept=".json,.geojson,application/geo+json,application/json" onChange={handleFile} hidden />
               </label>
             </div>
-            <CatchmentMap geometry={geometry?.type === "Feature" ? geometry.geometry : geometry} watershed={watershed} />
+            <CatchmentMap geometry={geometry?.type === "Feature" ? geometry.geometry : geometry} watershed={watershed} streams={watershedResult?.streams} />
             <div className="map-footer">
               <span>{watershedBusy ? "Processing DEM…" : watershed ? "DEM-derived watershed displayed" : mapBusy ? "Analysing geometry…" : areaResult ? "WGS84 geodesic measurement" : "Awaiting boundary or DEM"}</span>
               <button className="text-button" onClick={() => loadGeometry(SAMPLE_GEOJSON)} disabled={mapBusy}>Load sample boundary</button>
@@ -604,6 +658,7 @@ export default function App() {
                 <div><span>DELINEATED AREA</span><b>{watershedResult.area_km2.toFixed(3)} km²</b></div>
                 <div><span>CONTRIBUTING CELLS</span><b>{watershedResult.watershed_cells.toLocaleString("en-IN")}</b></div>
                 <div><span>OUTLET ACCUMULATION</span><b>{watershedResult.outlet_flow_accumulation_cells.toLocaleString("en-IN")} cells</b></div>
+                <p className="small-note">Drainage density {watershedResult.drainage_density_km_per_km2.toFixed(2)} km/km² at {watershedResult.stream_threshold_cells} contributing cells. {watershedResult.streams ? "Blue lines show inferred flow paths." : "Network overlay available for 1–2,000 segments."}</p>
                 <p className="small-note">D8 flow routing · {watershedResult.cell_area_m2.toFixed(0)} m² cells · snapped outlet {watershedResult.snap_distance_cells.toFixed(1)} cells from requested point.</p>
               </div>
             )}
@@ -617,6 +672,9 @@ export default function App() {
           </div>
         </section>
 
+        <AnalysisLab key={demoKey} results={lab} setResults={setLab} apiPost={apiPost} hydrograph={hydrograph}
+          outlet={{ outlet_longitude: outletLongitude, outlet_latitude: outletLatitude, snap_distance_cells: snapDistance }} />
+
         <section className="bottom-grid">
           <div className="panel method-panel">
             <div className="panel-heading"><div><div className="panel-kicker">MODEL TRANSPARENCY</div><h2>How the estimate works</h2></div></div>
@@ -627,15 +685,14 @@ export default function App() {
             </div>
             <p className="small-note">All depths are in millimetres. Runoff volume = Q × area × 1,000 when area is in km². The default λ is 0.2.</p>
           </div>
-          <div className="panel roadmap-panel">
-            <div className="panel-heading"><div><div className="panel-kicker">PRODUCT ROADMAP</div><h2>Analysis modules</h2></div></div>
-            <div className="roadmap-row complete"><span className="roadmap-check">✓</span><div><b>Runoff & catchment geometry</b><small>Available in MVP</small></div><span className="state-label">ACTIVE</span></div>
-            <div className="roadmap-row"><span className="roadmap-number">02</span><div><b>Rainfall data processing</b><small>CSV import, quality checks, time series</small></div><span className="state-label planned">NEXT</span></div>
-            <div className="roadmap-row"><span className="roadmap-number">03</span><div><b>Terrain & drainage analysis</b><small>DEM, flow direction, accumulation</small></div><span className="state-label planned">PLANNED</span></div>
-            <div className="roadmap-row"><span className="roadmap-number">04</span><div><b>Hydrographs & flood scenarios</b><small>Model selection, calibration, validation</small></div><span className="state-label planned">PLANNED</span></div>
+          <div className="panel">
+            <div className="panel-kicker">INTERPRETATION</div><h2>Reading the results</h2>
+            <p className="panel-description">The event calculator uses one rainfall depth. The hydrograph uses the entire interval series. Use matching rainfall depths to compare their runoff volumes.</p>
+            <p className="panel-description">The fitted model belongs to its event dataset. The depth map uses an independent rainfall pulse. Check input data, local observations and assumptions before drawing conclusions.</p>
           </div>
         </section>
 
+        </div>
         <footer className="app-footer">
           <span>HydroScope <b>·</b> An engineering decision-support prototype</span>
           <span><ShieldCheck size={13} /> Not an official flood warning system</span>

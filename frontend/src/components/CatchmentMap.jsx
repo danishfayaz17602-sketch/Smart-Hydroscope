@@ -15,7 +15,7 @@ function FitBoundary({ geometry }) {
   return null;
 }
 
-export default function CatchmentMap({ geometry, watershed }) {
+export default function CatchmentMap({ geometry, watershed, streams }) {
   return (
     <div className="map-frame">
       <MapContainer center={[34.08, 74.88]} zoom={11} scrollWheelZoom className="leaflet-map">
@@ -54,6 +54,8 @@ export default function CatchmentMap({ geometry, watershed }) {
             <FitBoundary geometry={watershed} />
           </>
         )}
+        {streams && <GeoJSON key={JSON.stringify(streams)} data={streams}
+          style={{ color: "#1076be", weight: 2.5, opacity: 0.95 }} />}
       </MapContainer>
       {!geometry && !watershed && (
         <div className="map-empty">

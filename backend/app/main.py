@@ -1,8 +1,15 @@
 """HydroScope FastAPI application."""
-from fastapi import FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import Response
 import json
+import os
+import secrets
+
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.security import HTTPBasic
+from fastapi.responses import JSONResponse, Response
+
 from fastapi.middleware.cors import CORSMiddleware
+
+from app.experiments import router as experiments
 
 from app.schemas import (
     CatchmentAreaRequest,
@@ -23,8 +30,32 @@ from app.services.persistence import PersistenceUnavailable, save_analysis, list
 app = FastAPI(
     title="HydroScope API",
     description="Rainfall quality control, DEM watershed delineation, event hydrographs, scenarios, and PostGIS analysis history.",
-    version="0.3.0",
+    version="0.4.0",
 )
+
+app.include_router(experiments)
+basic = HTTPBasic(auto_error=False)
+
+
+@app.middleware("http")
+async def protect_workspace(request: Request, call_next):
+    """Optional shared-operator gate. Keep the health check public for Compose."""
+    password = os.getenv("HYDROSCOPE_PASSWORD", "")
+    if password and request.url.path != "/api/v1/health":
+        if len(password) < 16 or not password.isascii() or not password.strip():
+            return JSONResponse({"detail": "Workspace password configuration is invalid"}, 503)
+        if request.method == "POST" and request.headers.get("sec-fetch-site") == "cross-site":
+            return JSONResponse({"detail": "Cross-site submission refused"}, 403)
+        try:
+            credentials = await basic(request)
+        except HTTPException:
+            credentials = None
+        if not (credentials and secrets.compare_digest(credentials.username, "operator")
+                and secrets.compare_digest(credentials.password, password)):
+            return JSONResponse({"detail": "Operator sign-in required"}, 401,
+                                headers={"WWW-Authenticate": 'Basic realm="HydroScope"'})
+    return await call_next(request)
+
 
 app.add_middleware(
     CORSMiddleware,

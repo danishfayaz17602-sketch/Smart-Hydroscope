@@ -41,7 +41,7 @@ def _connect() -> psycopg.Connection:
     except PersistenceUnavailable:
         raise
     except psycopg.Error as exc:
-        raise PersistenceUnavailable(f"PostGIS analysis store is unavailable: {exc}") from exc
+        raise PersistenceUnavailable("PostGIS analysis store is unavailable") from exc
 
 
 def save_analysis(analysis_type: str, payload: dict[str, Any]) -> dict[str, Any]:
@@ -58,7 +58,7 @@ def save_analysis(analysis_type: str, payload: dict[str, Any]) -> dict[str, Any]
     except PersistenceUnavailable:
         raise
     except psycopg.Error as exc:
-        raise PersistenceUnavailable(f"Could not save analysis: {exc}") from exc
+        raise PersistenceUnavailable("Could not save analysis") from exc
 
 
 def list_analyses(limit: int = 20) -> list[dict[str, Any]]:
@@ -78,4 +78,4 @@ def list_analyses(limit: int = 20) -> list[dict[str, Any]]:
     except PersistenceUnavailable:
         raise
     except psycopg.Error as exc:
-        raise PersistenceUnavailable(f"Could not read analysis history: {exc}") from exc
+        raise PersistenceUnavailable("Could not read analysis history") from exc

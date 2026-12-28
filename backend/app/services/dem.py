@@ -10,6 +10,7 @@ import numpy as np
 import rasterio
 from pyproj import CRS, Transformer
 from rasterio.features import shapes
+from app.services.hydraulics import depth_map
 from rasterio.io import MemoryFile
 from rasterio.warp import transform_geom
 from shapely.geometry import shape, mapping
@@ -159,6 +160,7 @@ def analyse_dem_watershed(
     outlet_longitude: float,
     outlet_latitude: float,
     snap_distance_cells: int = 3,
+    surface: dict | None = None,
 ) -> dict[str, Any]:
     """Delineate a raster DEM watershed at a WGS84 pour point using D8 routing."""
     if not dem_bytes:
@@ -189,6 +191,8 @@ def analyse_dem_watershed(
                 if height < 3 or width < 3:
                     raise DEMError("DEM must be at least 3 by 3 cells")
 
+                if surface and height * width > 10_000:
+                    raise DEMError("Depth mapping supports at most 10,000 DEM cells")
                 masked = dataset.read(1, masked=True).astype(np.float64)
                 elevation = np.asarray(masked.filled(np.nan), dtype=np.float64)
                 valid = np.isfinite(elevation) & ~np.ma.getmaskarray(masked)
@@ -258,7 +262,36 @@ def analyse_dem_watershed(
                 snapped_lon, snapped_lat = to_wgs84.transform(outlet_x, outlet_y)
                 snapped_distance = math.hypot(outlet_row - row, outlet_col - col)
 
+                # A screening drainage network, bounded for browser display.
+                threshold = max(5, math.ceil(0.03 * int(basin.sum())))
+                nodes = np.flatnonzero(basin_flat & (accumulation >= threshold))
+                nodes = nodes[nodes != outlet]
+                targets = flow_to[nodes]
+                lengths = np.hypot(
+                    ((targets % width) - (nodes % width)) * dataset.transform.a
+                    + ((targets // width) - (nodes // width)) * dataset.transform.b,
+                    ((targets % width) - (nodes % width)) * dataset.transform.d
+                    + ((targets // width) - (nodes // width)) * dataset.transform.e,
+                )
+                extra = {
+                    "stream_threshold_cells": threshold,
+                    "drainage_density_km_per_km2": float(lengths.sum() / 1000 / area_km2),
+                    "stream_segments": int(nodes.size),
+                }
+                if 0 < nodes.size <= 2000:
+                    ids = np.column_stack([nodes, targets]).ravel()
+                    xs, ys = dataset.xy(ids // width, ids % width)
+                    lon, lat = to_wgs84.transform(xs, ys)
+                    extra["streams"] = {
+                        "type": "MultiLineString",
+                        "coordinates": np.column_stack([lon, lat]).reshape(-1, 2, 2).round(7).tolist(),
+                    }
+                if surface:
+                    extra["surface"] = depth_map(
+                        dataset, elevation, basin, (outlet_row, outlet_col), **surface
+                    )
                 return {
+                    **extra,
                     "geometry": geojson_geometry,
                     "area_km2": round(area_km2, 6),
                     "area_hectares": round(area_km2 * 100, 4),
@@ -305,12 +338,16 @@ def create_demo_dem() -> tuple[bytes, float, float]:
     height = width = 61
     rows, cols = np.mgrid[0:height, 0:width]
     centre_col = width // 2
-    cross_slope = np.abs(cols - centre_col)
+    # Two tributaries meet a sinuous valley. Low ridges separate sub-basins.
+    centre = centre_col + 5 * np.sin(rows * np.pi / 30)
+    trunk = np.abs(cols - centre)
+    west = np.abs(cols - (centre - np.maximum(0, 37 - rows) * 0.60))
+    east = np.abs(cols - (centre + np.maximum(0, 44 - rows) * 0.53))
+    relief = np.minimum(trunk, np.minimum(west, east) + 0.14 * trunk)
     elevation = (
-        1800.0
-        - rows * 1.0
-        + cross_slope * 1.5
-        + 0.08 * np.sin(cols * 0.7) * np.cos(rows * 0.35)
+        1800 - rows * 0.45 + 0.50 * relief ** 1.16
+        + 0.32 * np.sin(cols * 0.6) * np.cos(rows * 0.3)
+        + 0.25 * np.maximum(0, trunk - 15) ** 1.5
     ).astype("float32")
     transform = from_origin(480_000, 3_775_000, 30, 30)
     crs = "EPSG:32643"
