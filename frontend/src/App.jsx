@@ -225,7 +225,7 @@ export default function App() {
   }
 
   function exportResults() {
-    if (!runoff && !areaResult && !rainfallAnalysis) return;
+    if (!runoff && !areaResult && !rainfallAnalysis && !watershedResult) return;
     const report = {
       generated_at: new Date().toISOString(),
       platform: "HydroScope MVP",
@@ -258,7 +258,7 @@ export default function App() {
         <div className="nav-item disabled"><Gauge size={17} /> Flood scenarios <small>PLANNED</small></div>
         <div className="sidebar-bottom">
           <div className="api-status"><span className="status-dot" /> Local analysis workspace</div>
-          <div className="version-label">HYDROSCOPE · MVP 0.1.0</div>
+          <div className="version-label">HYDROSCOPE · MVP 0.2.0</div>
         </div>
       </aside>
 
@@ -276,7 +276,7 @@ export default function App() {
             <h1>Watershed overview</h1>
             <p>Explore catchment geometry and estimate event runoff using transparent engineering methods.</p>
           </div>
-          <button className="export-button" onClick={exportResults} disabled={!runoff && !areaResult && !rainfallAnalysis}>
+          <button className="export-button" onClick={exportResults} disabled={!runoff && !areaResult && !rainfallAnalysis && !watershedResult}>
             <ArrowDownToLine size={16} /> Export analysis
           </button>
         </section>
