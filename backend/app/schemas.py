@@ -49,3 +49,36 @@ class CatchmentAreaResponse(BaseModel):
     perimeter_km: float
     measurement: str
     crs_assumption: str
+
+
+class RainfallInterval(BaseModel):
+    timestamp: str
+    rainfall_mm: float = Field(ge=0, le=2000)
+
+    @field_validator("rainfall_mm")
+    @classmethod
+    def rainfall_is_finite(cls, value: float) -> float:
+        if not math.isfinite(value):
+            raise ValueError("rainfall_mm must be finite")
+        return value
+
+
+class HydrographRequest(BaseModel):
+    rainfall_series: list[RainfallInterval] = Field(min_length=2, max_length=500)
+    area_km2: float = Field(gt=0, le=1_000_000)
+    curve_number: float = Field(gt=0, le=100)
+    time_of_concentration_hr: float = Field(ge=0.01, le=720)
+    initial_abstraction_ratio: float = Field(default=0.2, ge=0, le=1)
+
+
+class ScenarioRequest(HydrographRequest):
+    rainfall_multipliers: list[float] = Field(default_factory=lambda: [0.75, 1.0, 1.25, 1.5, 2.0], min_length=2, max_length=10)
+
+    @field_validator("rainfall_multipliers")
+    @classmethod
+    def validate_multipliers(cls, values: list[float]) -> list[float]:
+        if any(not math.isfinite(value) or not 0.1 <= value <= 5 for value in values):
+            raise ValueError("Rainfall multipliers must be finite and between 0.1 and 5")
+        if len(set(values)) != len(values):
+            raise ValueError("Rainfall multipliers must be unique")
+        return values
