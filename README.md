@@ -1,17 +1,19 @@
 # HydroScope
 ## Intelligent Watershed and Flood Analytics Platform
 
-HydroScope is an extensible, geospatial water-resources analytics platform. Its first release focuses on transparent rainfall–runoff calculations and catchment geometry analysis, with a path toward raster terrain processing, rainfall data ingestion, calibrated hydrologic models, and flood scenario workflows.
+HydroScope is a geospatial water-resources analytics platform. This first MVP provides transparent event rainfall–runoff calculations and catchment geometry analysis through a FastAPI service and React GIS dashboard.
 
-> **Engineering status:** MVP / decision-support prototype. Outputs are not a substitute for a validated hydrologic or hydraulic study, official flood warning, or professional engineering judgement.
+> **Engineering status:** MVP / decision-support prototype. Results are not a substitute for a validated hydrologic or hydraulic study, official flood warning, or professional engineering judgement.
 
-## MVP capabilities
+## Implemented in MVP 0.1
 
-- SCS Curve Number event runoff calculation with explicit assumptions and unit-safe runoff-volume conversion.
-- GeoJSON Polygon and MultiPolygon area calculation using geodesic measurements (WGS84).
-- REST API built with FastAPI and an interactive React dashboard.
-- Catchment boundary preview on an OpenStreetMap basemap.
-- Automated backend tests and a reproducible local development setup.
+- SCS Curve Number (SCS-CN) event runoff depth calculation with configurable initial-abstraction ratio.
+- Unit-aware runoff-volume calculation from catchment area.
+- GeoJSON Polygon and MultiPolygon measurements using the WGS84 ellipsoid.
+- React dashboard with Leaflet map, GeoJSON upload, catchment summary, runoff calculator, and JSON result export.
+- FastAPI endpoints with request validation and clear modelling assumptions.
+- Backend tests and GitHub Actions CI.
+- Dockerfiles and Docker Compose for local development.
 
 ## Technology
 
@@ -19,17 +21,39 @@ HydroScope is an extensible, geospatial water-resources analytics platform. Its 
 |---|---|
 | Frontend | React, Vite, Leaflet |
 | API | Python, FastAPI, Pydantic |
-| Geospatial | Shapely, pyproj; Rasterio/GeoPandas planned |
-| Data store | PostgreSQL + PostGIS (compose profile; data persistence foundation) |
-| Testing | pytest, Vitest |
-| Delivery | Docker, GitHub Actions |
+| Geospatial | Shapely, pyproj |
+| Database foundation | PostgreSQL + PostGIS (provisioned; not yet connected to API persistence) |
+| Testing | pytest, GitHub Actions |
+| Delivery | Docker, Nginx |
 
-## Run locally
+## Run with Docker (recommended)
+
+Requirements: Docker Desktop or Docker Engine with the Compose plugin.
+
+From the repository root:
+
+```bash
+docker compose up --build
+```
+
+Open:
+- Dashboard: http://localhost:5173
+- API health: http://localhost:8000/api/v1/health
+- Interactive API docs: http://localhost:8000/docs
+
+Stop the services:
+
+```bash
+docker compose down
+```
+
+The PostGIS container is provisioned as the database foundation for future data persistence. The current MVP API is stateless and does not yet read from or write to PostGIS. The default database credentials are for local development only; change them before any shared or production deployment.
+
+## Run without Docker
 
 ### Requirements
 - Python 3.11+
 - Node.js 20+
-- Docker Desktop / Docker Engine (optional; for PostGIS)
 
 ### 1. Start the API
 
@@ -39,7 +63,7 @@ python -m venv .venv
 # Windows PowerShell: .venv\Scripts\Activate.ps1
 # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+PYTHONPATH=. uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 API docs: http://127.0.0.1:8000/docs
@@ -54,61 +78,93 @@ npm install
 npm run dev
 ```
 
-Open the URL printed by Vite (normally http://localhost:5173). The Vite development server proxies `/api` requests to the API.
+Open http://localhost:5173. Vite proxies `/api` requests to the local API.
 
-### 3. Optional PostGIS service
+## Tests
 
-From the repository root:
+Backend:
 
 ```bash
-docker compose up -d database
+cd backend
+pip install -r requirements.txt
+PYTHONPATH=. pytest -q
 ```
 
-Connection defaults are documented in `.env.example`. The MVP calculations are stateless and do not require the database to run.
+Frontend production build:
+
+```bash
+cd frontend
+npm install
+npm run build
+```
+
+The GitHub Actions workflow runs both checks on pushes and pull requests to `main`.
 
 ## API endpoints
 
-- `GET /api/v1/health` — health status and API version.
-- `POST /api/v1/hydrology/scs-cn` — event runoff depth and volume.
-- `POST /api/v1/gis/area` — geodesic catchment area from a GeoJSON geometry or Feature.
+- `GET /api/v1/health` — API health and version.
+- `POST /api/v1/hydrology/scs-cn` — event runoff depth and optional runoff volume.
+- `POST /api/v1/gis/area` — geodesic area and perimeter from a GeoJSON Polygon, MultiPolygon, or Feature containing one.
 
 ## Hydrology method and units
 
-The SCS-CN method uses:
+For event precipitation (P) in mm and dimensionless Curve Number (CN):
 
-- \(S = 25400/CN - 254\) mm
-- \(I_a = 0.2S\) mm (the conventional initial-abstraction ratio used in this MVP)
-- \(Q = (P-I_a)^2/(P-I_a+S)\) when \(P>I_a\), otherwise \(Q=0\)
+[
+S = \\frac{25400}{CN} - 254
+]
 
-Here, (P) is event precipitation (mm), (CN) is the dimensionless curve number, and (Q) is direct-runoff depth (mm). Runoff volume is (Q \times A \times 1000) m³ when catchment area (A) is in km².
+[
+I_a = \\lambda S
+]
 
-The user must select a curve number appropriate to land use, hydrologic soil group, and antecedent moisture conditions. HydroScope does not infer or validate CN automatically.
+[
+Q =
+\\begin{cases}
+0, & P \\leq I_a \\\\
+\\frac{(P-I_a)^2}{P-I_a+S}, & P > I_a
+\\end{cases}
+]
 
-## Engineering and data quality
+Here, (S) is potential maximum retention (mm), (I_a) is initial abstraction (mm), and (Q) is event direct-runoff depth (mm). The default initial-abstraction ratio is (lambda=0.2).
 
-- GeoJSON input is interpreted as WGS84 longitude/latitude coordinates (EPSG:4326).
-- Polygon area is computed geodesically on the WGS84 ellipsoid, not by treating degrees as planar units.
-- Check source, timestamp, spatial resolution, missing values, units, and licensing before importing rainfall or terrain data.
-- Do not use demonstration data as observed rainfall or measured discharge.
-- Any future flood-depth or warning workflow must be calibrated and validated against suitable observations and reviewed by qualified professionals.
+When catchment area (A) is supplied in km², runoff volume is:
+
+[
+V = Q \\times A \\times 1000
+]
+
+where (V) is in m³.
+
+The user must select a Curve Number appropriate to land use, hydrologic soil group, and antecedent moisture conditions. HydroScope does not infer or validate CN automatically.
+
+## Geospatial assumptions and data quality
+
+- GeoJSON coordinates are interpreted as WGS84 longitude/latitude (EPSG:4326), ordered `[longitude, latitude]`.
+- Polygon area and perimeter are calculated geodesically on the WGS84 ellipsoid; coordinate degrees are not treated as planar units.
+- Polygon holes are subtracted from area and included in perimeter.
+- Check data source, timestamp, spatial resolution, missing values, units, CRS, and licensing before importing rainfall or terrain data.
+- Do not treat illustrative boundaries or synthetic data as measured catchments, observed rainfall, or measured discharge.
+- Future flood-depth or warning workflows require appropriate hydraulic/hydrologic models, calibration, validation, uncertainty assessment, and qualified review.
 
 ## Project structure
 
 ```text
-backend/    FastAPI service, hydrology and geospatial domain logic, tests
-frontend/   React dashboard, runoff calculator and catchment map
-.github/    Continuous integration
+backend/                  FastAPI API, hydrology/GIS services, tests
+frontend/                 React dashboard, Leaflet map
+.github/workflows/        Continuous integration
+docker-compose.yml        Local frontend, API, and PostGIS services
 ```
 
 ## Roadmap
 
-1. MVP: SCS-CN runoff and catchment geometry.
-2. Rainfall CSV ingestion, validation, and temporal summaries.
+1. MVP 0.1: event runoff calculations and catchment geometry.
+2. Rainfall CSV ingestion, validation, missing-data checks, and time-series summaries.
 3. DEM conditioning, flow direction/accumulation, and watershed delineation.
-4. Hydrograph generation and documented model choices.
+4. Hydrograph generation with documented unit hydrograph/model assumptions.
 5. Calibration/validation workflows and uncertainty reporting.
-6. Flood scenario comparison with appropriate hydraulic modelling and clear limitations.
+6. Flood scenario analysis with suitable hydraulic modelling and clear limitations.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Keep calculations unit-tested, document assumptions, and never label an unvalidated estimate as a forecast or warning.
+See [CONTRIBUTING.md](CONTRIBUTING.md). Keep calculations unit-tested, document assumptions and units, and never label an unvalidated estimate as a forecast or warning.
