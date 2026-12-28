@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.services.hydrology import runoff_volume_m3, scs_curve_number_runoff
 from app.services.rainfall import RainfallCSVError, analyse_rainfall_csv
+from app.services.dem import DEMError, analyse_dem_watershed, create_demo_dem
 
 client = TestClient(app)
 
@@ -257,3 +258,43 @@ def test_rainfall_sample_csv_download_endpoint():
     assert response.headers["content-type"].startswith("text/csv")
     assert "hydroscope-sample-rainfall.csv" in response.headers["content-disposition"]
     assert response.text.startswith("timestamp,rainfall_mm")
+
+
+
+def test_synthetic_dem_watershed_has_valid_area_and_geojson():
+    dem_bytes, longitude, latitude = create_demo_dem()
+    result = analyse_dem_watershed(dem_bytes, longitude, latitude, snap_distance_cells=2)
+    assert result["area_km2"] > 0
+    assert result["watershed_cells"] > 0
+    assert result["outlet_flow_accumulation_cells"] >= result["watershed_cells"]
+    assert result["geometry"]["type"] in {"Polygon", "MultiPolygon"}
+    assert -180 <= result["snapped_outlet"]["longitude"] <= 180
+    assert -90 <= result["snapped_outlet"]["latitude"] <= 90
+
+
+def test_synthetic_dem_demo_endpoint_is_labeled():
+    response = client.get("/api/v1/gis/dem/demo")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["dataset_label"].startswith("Synthetic DEM demonstration")
+    assert body["area_km2"] > 0
+    assert body["geometry"]["type"] in {"Polygon", "MultiPolygon"}
+
+
+def test_dem_rejects_empty_bytes():
+    with pytest.raises(DEMError, match="empty"):
+        analyse_dem_watershed(b"", 74.88, 34.08)
+
+
+def test_dem_rejects_invalid_pour_point():
+    dem_bytes, _, _ = create_demo_dem()
+    with pytest.raises(DEMError, match="valid WGS84"):
+        analyse_dem_watershed(dem_bytes, 200, 34.08)
+
+
+def test_dem_api_rejects_non_geotiff_upload():
+    response = client.post(
+        "/api/v1/gis/dem/watershed",
+        files={"file": ("terrain.csv", b"not a raster", "text/csv")},
+    )
+    assert response.status_code == 422
