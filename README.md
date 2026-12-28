@@ -9,7 +9,8 @@ HydroScope is a geospatial water-resources analytics platform. This first MVP pr
 
 - SCS Curve Number (SCS-CN) event runoff depth calculation with configurable initial-abstraction ratio.
 - Unit-aware runoff-volume calculation from catchment area.
-- GeoJSON Polygon and MultiPolygon measurements using the WGS84 ellipsoid.\n- Rainfall CSV ingestion with timestamp parsing, non-negative rainfall checks, duplicate rejection, missing-value reporting, interval-gap detection, summary statistics, and daily totals.
+- GeoJSON Polygon and MultiPolygon measurements using the WGS84 ellipsoid.\n- Rainfall CSV ingestion with timezone-aware timestamp parsing, non-negative rainfall checks, duplicate rejection, missing-value reporting, interval-gap detection, summary statistics, and daily totals.
+- Synthetic rainfall demo endpoint and downloadable sample CSV for testing without external data.
 - React dashboard with Leaflet map, GeoJSON upload, catchment summary, runoff calculator, and JSON result export.
 - FastAPI endpoints with request validation and clear modelling assumptions.
 - Backend tests and GitHub Actions CI.
@@ -105,6 +106,8 @@ The GitHub Actions workflow runs both checks on pushes and pull requests to `mai
 - `GET /api/v1/health` — API health and version.
 - `POST /api/v1/hydrology/scs-cn` — event runoff depth and optional runoff volume.
 - `POST /api/v1/gis/area` — geodesic area and perimeter from a GeoJSON Polygon, MultiPolygon, or Feature containing one.\n- `POST /api/v1/rainfall/analyse` — multipart CSV upload with required `timestamp` and `rainfall_mm` columns.
+- `GET /api/v1/rainfall/demo` — analyse the bundled synthetic two-day dataset.
+- `GET /api/v1/rainfall/sample.csv` — download the bundled sample CSV.
 
 ## Hydrology method and units
 
@@ -159,7 +162,7 @@ docker-compose.yml        Local frontend, API, and PostGIS services
 ## Roadmap
 
 1. MVP 0.1: event runoff calculations and catchment geometry.
-2. Rainfall CSV ingestion and quality checks (implemented in the current milestone).
+2. Rainfall CSV ingestion, quality checks, synthetic demo data, and dashboard summaries (implemented in MVP 0.1).
 3. DEM conditioning, flow direction/accumulation, and watershed delineation.
 4. Hydrograph generation with documented unit hydrograph/model assumptions.
 5. Calibration/validation workflows and uncertainty reporting.
@@ -181,4 +184,4 @@ timestamp,rainfall_mm
 2026-06-01T02:00:00Z,1.8
 ```
 
-Each `rainfall_mm` value must be the accumulated rainfall depth for that observation interval, in millimetres. It must not be an instantaneous intensity. Timestamps must be ISO 8601. Blank rainfall cells are counted as missing and excluded from totals; they are never silently converted to zero. Duplicate timestamps, negative values, non-finite values, invalid timestamps, and datasets over 10,000 rows are rejected. The service reports the inferred median interval, possible time gaps, irregular intervals, summary statistics, and calendar-day totals. It does not interpolate missing observations or infer rainfall during gaps.
+Each `rainfall_mm` value must be the accumulated rainfall depth for that observation interval, in millimetres. It must not be an instantaneous intensity. Timestamps must be timezone-aware ISO 8601. Blank rainfall cells are counted as missing and excluded from rainfall totals, but their timestamps remain part of interval and gap checks. Duplicate timestamps, duplicate required headers, extra CSV fields, negative values, non-finite values, invalid timestamps, and datasets over 10,000 non-empty rows are rejected. The service reports the inferred median interval, possible time gaps, irregular intervals, summary statistics, and calendar-day totals. It does not interpolate missing observations or infer rainfall during gaps. The dashboard offers a one-click synthetic demo and a sample CSV download. Synthetic values are illustrative and must not be represented as observed rainfall.
