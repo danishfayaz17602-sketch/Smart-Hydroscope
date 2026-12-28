@@ -1,9 +1,10 @@
-"""API tests for HydroScope's initial hydrology and GIS endpoints."""
+"""API and service tests for HydroScope."""
 import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
 from app.services.hydrology import runoff_volume_m3, scs_curve_number_runoff
+from app.services.rainfall import RainfallCSVError, analyse_rainfall_csv
 
 client = TestClient(app)
 
@@ -30,8 +31,7 @@ def test_scs_cn_runoff_known_case():
 
 
 def test_no_runoff_below_initial_abstraction():
-    result = scs_curve_number_runoff(10.0, 75.0)
-    assert result.runoff_mm == 0.0
+    assert scs_curve_number_runoff(10.0, 75.0).runoff_mm == 0.0
 
 
 def test_runoff_volume_conversion():
@@ -97,22 +97,13 @@ def test_geojson_rejects_coordinates_outside_wgs84_bounds():
     assert response.status_code == 422
 
 
-from app.services.rainfall import RainfallCSVError, analyse_rainfall_csv
-
-
 def test_rainfall_csv_summary_and_daily_totals():
-    csv_text = (
-        "timestamp,rainfall_mm\
-"
-        "2026-06-01T00:00:00Z,2.5\
-"
-        "2026-06-01T01:00:00Z,0\
-"
-        "2026-06-01T02:00:00Z,1.5\
-"
-        "2026-06-02T00:00:00Z,4\
-"
-    )
+    csv_text = """timestamp,rainfall_mm
+2026-06-01T00:00:00Z,2.5
+2026-06-01T01:00:00Z,0
+2026-06-01T02:00:00Z,1.5
+2026-06-02T00:00:00Z,4
+"""
     result = analyse_rainfall_csv(csv_text)
     assert result["observation_count"] == 4
     assert result["total_rainfall_mm"] == pytest.approx(8.0)
@@ -125,59 +116,44 @@ def test_rainfall_csv_summary_and_daily_totals():
 
 
 def test_rainfall_csv_counts_blank_values_without_treating_them_as_zero():
-    result = analyse_rainfall_csv(
-        "timestamp,rainfall_mm\
-"
-        "2026-06-01T00:00:00Z,2\
-"
-        "2026-06-01T01:00:00Z,\
-"
-        "2026-06-01T02:00:00Z,3\
-"
-    )
+    csv_text = """timestamp,rainfall_mm
+2026-06-01T00:00:00Z,2
+2026-06-01T01:00:00Z,
+2026-06-01T02:00:00Z,3
+"""
+    result = analyse_rainfall_csv(csv_text)
     assert result["missing_rainfall_rows"] == 1
     assert result["total_rainfall_mm"] == pytest.approx(5.0)
     assert result["observation_count"] == 2
 
 
 def test_rainfall_csv_rejects_duplicate_timestamps():
+    csv_text = """timestamp,rainfall_mm
+2026-06-01T00:00:00Z,2
+2026-06-01T00:00:00Z,3
+"""
     with pytest.raises(RainfallCSVError, match="Duplicate timestamps"):
-        analyse_rainfall_csv(
-            "timestamp,rainfall_mm\
-"
-            "2026-06-01T00:00:00Z,2\
-"
-            "2026-06-01T00:00:00Z,3\
-"
-        )
+        analyse_rainfall_csv(csv_text)
 
 
 def test_rainfall_csv_rejects_negative_values():
+    csv_text = """timestamp,rainfall_mm
+2026-06-01T00:00:00Z,-0.1
+"""
     with pytest.raises(RainfallCSVError, match="non-negative"):
-        analyse_rainfall_csv(
-            "timestamp,rainfall_mm\
-"
-            "2026-06-01T00:00:00Z,-0.1\
-"
-        )
+        analyse_rainfall_csv(csv_text)
 
 
 def test_rainfall_csv_rejects_invalid_timestamp():
+    csv_text = """timestamp,rainfall_mm
+not-a-date,2
+"""
     with pytest.raises(RainfallCSVError, match="ISO 8601"):
-        analyse_rainfall_csv("timestamp,rainfall_mm\
-not-a-date,2\
-")
+        analyse_rainfall_csv(csv_text)
 
 
 def test_rainfall_csv_api_upload():
-    csv_bytes = (
-        "timestamp,rainfall_mm\
-"
-        "2026-06-01T00:00:00Z,1.5\
-"
-        "2026-06-01T01:00:00Z,2.5\
-"
-    ).encode()
+    csv_bytes = b"timestamp,rainfall_mm\\n2026-06-01T00:00:00Z,1.5\\n2026-06-01T01:00:00Z,2.5\\n"
     response = client.post(
         "/api/v1/rainfall/analyse",
         files={"file": ("rainfall.csv", csv_bytes, "text/csv")},
