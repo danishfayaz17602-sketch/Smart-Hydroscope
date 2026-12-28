@@ -1,5 +1,6 @@
 """API and service tests for HydroScope."""
 import pytest
+from pathlib import Path
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -153,7 +154,10 @@ not-a-date,2
 
 
 def test_rainfall_csv_api_upload():
-    csv_bytes = b"timestamp,rainfall_mm\\n2026-06-01T00:00:00Z,1.5\\n2026-06-01T01:00:00Z,2.5\\n"
+    csv_bytes = """timestamp,rainfall_mm
+2026-06-01T00:00:00Z,1.5
+2026-06-01T01:00:00Z,2.5
+""".encode("utf-8")
     response = client.post(
         "/api/v1/rainfall/analyse",
         files={"file": ("rainfall.csv", csv_bytes, "text/csv")},
@@ -168,3 +172,13 @@ def test_rainfall_csv_api_rejects_wrong_file_type():
         files={"file": ("rainfall.txt", b"hello", "text/plain")},
     )
     assert response.status_code == 422
+
+
+
+def test_bundled_demo_rainfall_dataset_is_analysable():
+    sample_path = Path(__file__).parents[1] / "data" / "sample_rainfall.csv"
+    result = analyse_rainfall_csv(sample_path.read_text(encoding="utf-8"))
+    assert result["observation_count"] == 48
+    assert result["daily_totals"][0]["date"] == "2026-06-01"
+    assert result["daily_totals"][1]["date"] == "2026-06-02"
+    assert result["gap_count"] == 0
