@@ -343,7 +343,7 @@ export default function App() {
         <div className="nav-item disabled"><Gauge size={17} /> Flood scenarios <small>PLANNED</small></div>
         <div className="sidebar-bottom">
           <div className="api-status"><span className="status-dot" /> Local analysis workspace</div>
-          <div className="version-label">HYDROSCOPE · MVP 0.2.0</div>
+          <div className="version-label">HYDROSCOPE · MVP 0.3.0</div>
         </div>
       </aside>
 
