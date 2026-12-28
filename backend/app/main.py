@@ -1,5 +1,5 @@
 """HydroScope FastAPI application."""
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.schemas import (
@@ -9,7 +9,7 @@ from app.schemas import (
     SCSCNResponse,
 )
 from app.services.geospatial import GeoJSONError, geodesic_catchment_measurements
-from app.services.hydrology import runoff_volume_m3, scs_curve_number_runoff
+from app.services.hydrology import runoff_volume_m3, scs_curve_number_runoff\nfrom app.services.rainfall import RainfallCSVError, analyse_rainfall_csv
 
 app = FastAPI(
     title="HydroScope API",
@@ -75,3 +75,28 @@ def calculate_catchment_area(request: CatchmentAreaRequest) -> CatchmentAreaResp
         measurement="Geodesic area and perimeter on the WGS84 ellipsoid",
         crs_assumption="EPSG:4326; coordinates interpreted as [longitude, latitude]",
     )
+
+
+
+@app.post("/api/v1/rainfall/analyse")
+async def analyse_rainfall(file: UploadFile = File(...)) -> dict:
+    """Analyse an uploaded CSV containing timestamp and rainfall_mm columns."""
+    if not file.filename or not file.filename.lower().endswith(".csv"):
+        raise HTTPException(status_code=422, detail="Upload a .csv file")
+
+    raw_bytes = await file.read(2_000_001)
+    if len(raw_bytes) > 2_000_000:
+        raise HTTPException(status_code=413, detail="CSV file must be 2 MB or smaller")
+
+    try:
+        csv_text = raw_bytes.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="CSV must use UTF-8 text encoding",
+        ) from exc
+
+    try:
+        return analyse_rainfall_csv(csv_text)
+    except RainfallCSVError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
