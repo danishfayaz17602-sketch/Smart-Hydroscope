@@ -410,3 +410,23 @@ def test_history_endpoint_returns_clear_error_when_database_is_not_configured(mo
 def test_history_rejects_invalid_limit():
     response = client.get("/api/v1/history?limit=0")
     assert response.status_code == 422
+
+
+def test_history_saves_and_reads_snapshot_when_postgis_is_configured():
+    import os
+
+    if not os.getenv("DATABASE_URL"):
+        pytest.skip("PostGIS integration test requires DATABASE_URL")
+    payload = {
+        "analysis_type": "combined",
+        "payload": {"generated_at": "2026-12-28T00:00:00Z", "runoff_analysis": {"runoff_mm": 12.5}},
+    }
+    saved = client.post("/api/v1/history", json=payload)
+    assert saved.status_code == 201
+    saved_item = saved.json()
+    assert saved_item["analysis_type"] == "combined"
+    assert saved_item["id"] > 0
+
+    history = client.get("/api/v1/history?limit=5")
+    assert history.status_code == 200
+    assert any(item["id"] == saved_item["id"] for item in history.json()["items"])
