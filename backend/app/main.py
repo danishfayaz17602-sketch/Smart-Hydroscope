@@ -11,12 +11,14 @@ from app.schemas import (
     SCSCNResponse,
     HydrographRequest,
     ScenarioRequest,
+    AnalysisSaveRequest,
 )
 from app.services.geospatial import GeoJSONError, geodesic_catchment_measurements
 from app.services.dem import DEMError, analyse_dem_watershed, create_demo_dem
 from app.services.hydrology import runoff_volume_m3, scs_curve_number_runoff
 from app.services.hydrograph import HydrographError, generate_event_hydrograph, compare_rainfall_scenarios
 from app.services.rainfall import RainfallCSVError, analyse_rainfall_csv
+from app.services.persistence import PersistenceUnavailable, save_analysis, list_analyses
 
 app = FastAPI(
     title="HydroScope API",
