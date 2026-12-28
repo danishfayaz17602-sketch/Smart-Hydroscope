@@ -54,6 +54,8 @@ export default function App() {
   const [mapBusy, setMapBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [rainfallAnalysis, setRainfallAnalysis] = useState(null);
+  const [rainfallBusy, setRainfallBusy] = useState(false);
 
   const runoffPercent = useMemo(
     () => runoff ? Math.max(0, Math.min(100, runoff.runoff_fraction * 100)) : 0,
@@ -79,6 +81,27 @@ export default function App() {
       setError(err.message || "Unable to calculate runoff.");
     } finally {
       setRunoffBusy(false);
+    }
+  }
+
+  async function analyseRainfallFile(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setError("");
+    setNotice("");
+    setRainfallBusy(true);
+    try {
+      if (file.size > 2 * 1024 * 1024) {
+        throw new Error("Rainfall CSV must be 2 MB or smaller.");
+      }
+      const result = await apiUpload("/api/v1/rainfall/analyse", file);
+      setRainfallAnalysis(result);
+      setNotice("Rainfall CSV analysed. Review the quality checks before using these observations in a model.");
+    } catch (err) {
+      setError(err.message || "Unable to analyse rainfall CSV.");
+    } finally {
+      setRainfallBusy(false);
+      event.target.value = "";
     }
   }
 
@@ -162,7 +185,7 @@ export default function App() {
             <h1>Watershed overview</h1>
             <p>Explore catchment geometry and estimate event runoff using transparent engineering methods.</p>
           </div>
-          <button className="export-button" onClick={exportResults} disabled={!runoff && !areaResult}>
+          <button className="export-button" onClick={exportResults} disabled={!runoff && !areaResult && !rainfallAnalysis}>
             <ArrowDownToLine size={16} /> Export analysis
           </button>
         </section>
@@ -179,6 +202,58 @@ export default function App() {
           <Metric label="DIRECT RUNOFF" value={runoff ? runoff.runoff_mm.toFixed(2) : "—"} unit="millimetres" icon={Droplets} accent="teal" />
           <Metric label="RUNOFF VOLUME" value={runoff?.runoff_volume_m3 != null ? runoff.runoff_volume_m3.toLocaleString("en-IN", { maximumFractionDigits: 0 }) : "—"} unit="cubic metres" icon={Waves} accent="violet" />
           <Metric label="CATCHMENT AREA" value={areaResult ? areaResult.area_km2.toFixed(3) : "—"} unit="square kilometres" icon={MapPinned} accent="amber" />
+        </section>
+
+
+        <section className="panel rainfall-panel">
+          <div className="panel-heading">
+            <div><div className="panel-kicker">RAINFALL DATA ENGINE</div><h2>Rainfall time-series analysis</h2></div>
+            <label className="upload-button">
+              <FileJson size={15} /> {rainfallBusy ? "Analysing…" : "Upload rainfall CSV"}
+              <input type="file" accept=".csv,text/csv" onChange={analyseRainfallFile} hidden disabled={rainfallBusy} />
+            </label>
+          </div>
+          <p className="panel-description">
+            Import interval rainfall observations, inspect data quality, identify time gaps, and review daily totals.
+            Required CSV headers: <code>timestamp,rainfall_mm</code>.
+          </p>
+          <div className="rainfall-format">
+            <span>2026-06-01T00:00:00Z, 2.4</span>
+            <span>2026-06-01T01:00:00Z, 0.0</span>
+            <span>2026-06-01T02:00:00Z, 1.8</span>
+          </div>
+          {rainfallAnalysis ? (
+            <>
+              <div className="rainfall-stats">
+                <div><span>VALID OBSERVATIONS</span><b>{rainfallAnalysis.observation_count.toLocaleString("en-IN")}</b></div>
+                <div><span>TOTAL RECORDED RAIN</span><b>{rainfallAnalysis.total_rainfall_mm.toFixed(2)} mm</b></div>
+                <div><span>MAX INTERVAL</span><b>{rainfallAnalysis.maximum_interval_rainfall_mm.toFixed(2)} mm</b></div>
+                <div><span>INFERRED INTERVAL</span><b>{rainfallAnalysis.inferred_interval_minutes == null ? "—" : `${rainfallAnalysis.inferred_interval_minutes} min`}</b></div>
+              </div>
+              <div className="quality-strip">
+                <span>Quality review</span>
+                <b>{rainfallAnalysis.missing_rainfall_rows} missing values</b>
+                <b>{rainfallAnalysis.gap_count} detected gaps</b>
+                <b>{rainfallAnalysis.irregular_interval_count} irregular intervals</b>
+              </div>
+              <div className="rainfall-table-wrap">
+                <table className="rainfall-table">
+                  <thead><tr><th>DATE</th><th>DAILY RAINFALL</th></tr></thead>
+                  <tbody>
+                    {rainfallAnalysis.daily_totals.slice(0, 10).map((item) => (
+                      <tr key={item.date}><td>{item.date}</td><td>{item.rainfall_mm.toFixed(2)} mm</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="small-note">
+                {rainfallAnalysis.start_timestamp} to {rainfallAnalysis.end_timestamp}.
+                Blank values are excluded; missing periods are not assumed to have zero rainfall.
+              </p>
+            </>
+          ) : (
+            <div className="rainfall-empty">No rainfall dataset loaded. Upload a CSV to generate the time-series summary and quality report.</div>
+          )}
         </section>
 
         <section className="analysis-grid">
