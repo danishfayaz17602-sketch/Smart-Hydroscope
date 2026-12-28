@@ -90,7 +90,8 @@ export default function App() {
       const result = await apiPost("/api/v1/gis/area", { geojson });
       setGeometry(geojson);
       setAreaResult(result);
-      setNotice("Catchment geometry analysed successfully.");
+      setArea(result.area_km2.toFixed(6));
+      setNotice("Catchment geometry analysed successfully. The measured area has been copied to the runoff calculator.");
     } catch (err) {
       setError(err.message || "Unable to analyse this GeoJSON.");
     } finally {
