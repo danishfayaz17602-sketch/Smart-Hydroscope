@@ -393,3 +393,20 @@ def test_hydrograph_endpoint_rejects_timezone_naive_timestamp():
     }
     response = client.post("/api/v1/hydrology/hydrograph", json=payload)
     assert response.status_code == 422
+
+
+def test_history_endpoint_returns_clear_error_when_database_is_not_configured(monkeypatch):
+    from app.services.persistence import PersistenceUnavailable
+
+    def no_database():
+        raise PersistenceUnavailable("database not configured")
+
+    monkeypatch.setattr("app.services.persistence._database_url", no_database)
+    response = client.get("/api/v1/history")
+    assert response.status_code == 503
+    assert "database not configured" in response.json()["detail"]
+
+
+def test_history_rejects_invalid_limit():
+    response = client.get("/api/v1/history?limit=0")
+    assert response.status_code == 422
