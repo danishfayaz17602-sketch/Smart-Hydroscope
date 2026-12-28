@@ -182,3 +182,54 @@ def test_bundled_demo_rainfall_dataset_is_analysable():
     assert result["daily_totals"][0]["date"] == "2026-06-01"
     assert result["daily_totals"][1]["date"] == "2026-06-02"
     assert result["gap_count"] == 0
+
+
+
+def test_rainfall_rejects_duplicate_timestamp_even_when_one_value_is_missing():
+    csv_text = """timestamp,rainfall_mm
+2026-06-01T00:00:00Z,
+2026-06-01T00:00:00Z,2
+"""
+    with pytest.raises(RainfallCSVError, match="Duplicate timestamps"):
+        analyse_rainfall_csv(csv_text)
+
+
+def test_rainfall_requires_timezone_aware_timestamps():
+    csv_text = """timestamp,rainfall_mm
+2026-06-01T00:00:00,2
+"""
+    with pytest.raises(RainfallCSVError, match="with a timezone"):
+        analyse_rainfall_csv(csv_text)
+
+
+def test_rainfall_rejects_duplicate_required_headers():
+    csv_text = """timestamp,rainfall_mm,rainfall_mm
+2026-06-01T00:00:00Z,2,3
+"""
+    with pytest.raises(RainfallCSVError, match="duplicate required column headers"):
+        analyse_rainfall_csv(csv_text)
+
+
+def test_rainfall_rejects_extra_csv_values():
+    csv_text = """timestamp,rainfall_mm
+2026-06-01T00:00:00Z,2,unexpected
+"""
+    with pytest.raises(RainfallCSVError, match="more values than there are CSV headers"):
+        analyse_rainfall_csv(csv_text)
+
+
+def test_rainfall_demo_endpoint_returns_labeled_synthetic_data():
+    response = client.get("/api/v1/rainfall/demo")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["observation_count"] == 48
+    assert body["dataset_label"].startswith("Synthetic demonstration")
+    assert len(body["daily_totals"]) == 2
+
+
+def test_rainfall_api_rejects_oversized_upload():
+    response = client.post(
+        "/api/v1/rainfall/analyse",
+        files={"file": ("large.csv", b"x" * (2_000_001), "text/csv")},
+    )
+    assert response.status_code == 413
