@@ -13,6 +13,22 @@ on:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    services:
+      postgis:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_DB: hydroscope_test
+          POSTGRES_USER: hydroscope
+          POSTGRES_PASSWORD: hydroscope-test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U hydroscope -d hydroscope_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://hydroscope:hydroscope-test@127.0.0.1:5432/hydroscope_test
     defaults:
       run:
         working-directory: backend
