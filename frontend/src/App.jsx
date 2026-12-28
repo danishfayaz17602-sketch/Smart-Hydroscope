@@ -74,7 +74,7 @@ export default function App() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [rainfallAnalysis, setRainfallAnalysis] = useState(null);
-  const [rainfallBusy, setRainfallBusy] = useState(false);
+  const [rainfallBusy, setRainfallBusy] = useState(false);\n  const [hydrograph, setHydrograph] = useState(null);\n  const [scenarios, setScenarios] = useState(null);\n  const [hydrographBusy, setHydrographBusy] = useState(false);\n  const [timeOfConcentration, setTimeOfConcentration] = useState("3");
 
   const runoffPercent = useMemo(
     () => runoff ? Math.max(0, Math.min(100, runoff.runoff_fraction * 100)) : 0,
@@ -144,6 +144,36 @@ export default function App() {
     } finally {
       setRainfallBusy(false);
       event.target.value = "";
+    }
+  }
+
+  async function generateHydrologyProducts() {
+    if (!rainfallAnalysis?.series?.length) {
+      setError("Load or upload rainfall data before generating a hydrograph.");
+      return;
+    }
+    setError("");
+    setNotice("");
+    setHydrographBusy(true);
+    try {
+      const payload = {
+        rainfall_series: rainfallAnalysis.series,
+        area_km2: Number(area),
+        curve_number: Number(curveNumber),
+        time_of_concentration_hr: Number(timeOfConcentration),
+        initial_abstraction_ratio: Number(abstraction),
+      };
+      const [hydrographResult, scenarioResult] = await Promise.all([
+        apiPost("/api/v1/hydrology/hydrograph", payload),
+        apiPost("/api/v1/hydrology/scenarios", payload),
+      ]);
+      setHydrograph(hydrographResult);
+      setScenarios(scenarioResult);
+      setNotice("Event hydrograph and rainfall sensitivity scenarios generated.");
+    } catch (err) {
+      setError(err.message || "Unable to generate hydrology products. Check rainfall intervals and model inputs.");
+    } finally {
+      setHydrographBusy(false);
     }
   }
 
@@ -234,6 +264,8 @@ export default function App() {
       catchment_analysis: areaResult,
       watershed_analysis: watershedResult,
       rainfall_analysis: rainfallAnalysis,
+      hydrograph_analysis: hydrograph,
+      rainfall_scenarios: scenarios,
     };
     const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -366,6 +398,47 @@ export default function App() {
             </>
           ) : (
             <div className="rainfall-empty">No rainfall dataset loaded. Upload a CSV to generate the time-series summary and quality report.</div>
+          )}
+          <div className="hydrograph-controls">
+            <label>Catchment area (km²) <input type="number" min="0.001" step="any" value={area} onChange={(event) => setArea(event.target.value)} /></label>
+            <label>Curve Number <input type="number" min="1" max="100" step="any" value={curveNumber} onChange={(event) => setCurveNumber(event.target.value)} /></label>
+            <label>Time of concentration (h) <input type="number" min="0.01" max="720" step="any" value={timeOfConcentration} onChange={(event) => setTimeOfConcentration(event.target.value)} /></label>
+            <button className="text-button" type="button" onClick={generateHydrologyProducts} disabled={hydrographBusy || !rainfallAnalysis}>
+              {hydrographBusy ? "Calculating…" : "Generate hydrograph & scenarios"}
+            </button>
+          </div>
+          {hydrograph && (
+            <div className="hydrograph-results">
+              <div className="hydrograph-heading"><div><div className="panel-kicker">EVENT RESPONSE</div><h3>Direct-runoff hydrograph</h3></div><span>m³/s</span></div>
+              <div className="hydrograph-metrics">
+                <div><span>PEAK DISCHARGE</span><b>{hydrograph.peak_discharge_m3s.toFixed(3)} m³/s</b></div>
+                <div><span>RUNOFF VOLUME</span><b>{hydrograph.runoff_volume_m3.toLocaleString("en-IN", { maximumFractionDigits: 0 })} m³</b></div>
+                <div><span>EFFECTIVE RAINFALL</span><b>{hydrograph.effective_rainfall_mm.toFixed(2)} mm</b></div>
+                <div><span>TIME TO PEAK</span><b>{hydrograph.time_to_peak_from_start_hr.toFixed(2)} h</b></div>
+              </div>
+              <div className="hydrograph-chart" aria-label="Direct runoff discharge over time">
+                {hydrograph.series.filter((_, index) => index % Math.max(1, Math.ceil(hydrograph.series.length / 80)) === 0).map((point) => (
+                  <div className="hydrograph-point" key={point.time_hr} title={`${point.time_hr.toFixed(2)} h: ${point.discharge_m3s.toFixed(3)} m³/s`}>
+                    <div style={{ height: `${Math.max(1, point.discharge_m3s / Math.max(hydrograph.peak_discharge_m3s, 0.001) * 100)}%` }} />
+                  </div>
+                ))}
+              </div>
+              <p className="small-note">{hydrograph.method}. Lag time = 0.6 Tc. This lumped event estimate excludes baseflow and channel routing.</p>
+            </div>
+          )}
+          {scenarios && (
+            <div className="scenario-results">
+              <div className="hydrograph-heading"><div><div className="panel-kicker">SENSITIVITY ANALYSIS</div><h3>Rainfall scenario comparison</h3></div></div>
+              <div className="rainfall-table-wrap">
+                <table className="rainfall-table">
+                  <thead><tr><th>SCENARIO</th><th>RAIN (mm)</th><th>PEAK (m³/s)</th><th>VOLUME (m³)</th></tr></thead>
+                  <tbody>{scenarios.scenarios.map((item) => (
+                    <tr key={item.rainfall_multiplier}><td>{item.label}</td><td>{item.total_rainfall_mm.toFixed(1)}</td><td>{item.peak_discharge_m3s.toFixed(3)}</td><td>{item.runoff_volume_m3.toLocaleString("en-IN", { maximumFractionDigits: 0 })}</td></tr>
+                  ))}</tbody>
+                </table>
+              </div>
+              <p className="small-note">{scenarios.warning}</p>
+            </div>
           )}
         </section>
 
