@@ -10,11 +10,8 @@ client = TestClient(app)
 SAMPLE_POLYGON = {
     "type": "Polygon",
     "coordinates": [[
-        [74.80, 34.05],
-        [74.82, 34.05],
-        [74.82, 34.07],
-        [74.80, 34.07],
-        [74.80, 34.05],
+        [74.80, 34.05], [74.82, 34.05], [74.82, 34.07],
+        [74.80, 34.07], [74.80, 34.05],
     ]],
 }
 
@@ -29,7 +26,7 @@ def test_scs_cn_runoff_known_case():
     result = scs_curve_number_runoff(100.0, 75.0)
     assert result.potential_retention_mm == pytest.approx(84.6666667)
     assert result.initial_abstraction_mm == pytest.approx(16.9333333)
-    assert result.runoff_mm == pytest.approx(38.715, rel=1e-3)
+    assert result.runoff_mm == pytest.approx(41.1371489)
 
 
 def test_no_runoff_below_initial_abstraction():
