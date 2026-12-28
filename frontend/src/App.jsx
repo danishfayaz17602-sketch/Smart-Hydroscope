@@ -124,6 +124,8 @@ export default function App() {
         throw new Error(typeof payload.detail === "string" ? payload.detail : "Unable to load demo rainfall data.");
       }
       setRainfallAnalysis(payload);
+      setHydrograph(null);
+      setScenarios(null);
       setNotice("Synthetic demo rainfall loaded. This dataset is illustrative, not observed rainfall.");
     } catch (err) {
       setError(err.message || "Unable to load demo rainfall data.");
@@ -144,6 +146,8 @@ export default function App() {
       }
       const result = await apiUpload("/api/v1/rainfall/analyse", file);
       setRainfallAnalysis(result);
+      setHydrograph(null);
+      setScenarios(null);
       setNotice("Rainfall CSV analysed. Review the quality checks before using these observations in a model.");
     } catch (err) {
       setError(err.message || "Unable to analyse rainfall CSV.");
@@ -156,6 +160,10 @@ export default function App() {
   async function generateHydrologyProducts() {
     if (!rainfallAnalysis?.series?.length) {
       setError("Load or upload rainfall data before generating a hydrograph.");
+      return;
+    }
+    if (rainfallAnalysis.missing_rainfall_rows || rainfallAnalysis.gap_count || rainfallAnalysis.irregular_interval_count) {
+      setError("Hydrograph generation requires complete, regularly spaced rainfall observations. Resolve missing values and time gaps first.");
       return;
     }
     setError("");
