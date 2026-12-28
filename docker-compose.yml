@@ -7,7 +7,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-hydroscope}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hydroscope-local}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - hydroscope_postgis_data:/var/lib/postgresql/data
     healthcheck:
@@ -23,6 +23,7 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
     environment:
+      HYDROSCOPE_PASSWORD: ${HYDROSCOPE_PASSWORD:-}
       DATABASE_URL: postgresql://${POSTGRES_USER:-hydroscope}:${POSTGRES_PASSWORD:-hydroscope-local}@database:5432/${POSTGRES_DB:-hydroscope}
     depends_on:
       database:

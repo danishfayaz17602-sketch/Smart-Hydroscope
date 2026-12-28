@@ -10,6 +10,7 @@ import numpy as np
 import rasterio
 from pyproj import CRS, Transformer
 from rasterio.features import shapes
+from app.services.hydraulics import depth_map
 from rasterio.io import MemoryFile
 from rasterio.warp import transform_geom
 from shapely.geometry import shape, mapping
@@ -159,6 +160,7 @@ def analyse_dem_watershed(
     outlet_longitude: float,
     outlet_latitude: float,
     snap_distance_cells: int = 3,
+    surface: dict | None = None,
 ) -> dict[str, Any]:
     """Delineate a raster DEM watershed at a WGS84 pour point using D8 routing."""
     if not dem_bytes:
@@ -189,6 +191,8 @@ def analyse_dem_watershed(
                 if height < 3 or width < 3:
                     raise DEMError("DEM must be at least 3 by 3 cells")
 
+                if surface and height * width > 10_000:
+                    raise DEMError("Depth mapping supports at most 10,000 DEM cells")
                 masked = dataset.read(1, masked=True).astype(np.float64)
                 elevation = np.asarray(masked.filled(np.nan), dtype=np.float64)
                 valid = np.isfinite(elevation) & ~np.ma.getmaskarray(masked)
@@ -258,7 +262,13 @@ def analyse_dem_watershed(
                 snapped_lon, snapped_lat = to_wgs84.transform(outlet_x, outlet_y)
                 snapped_distance = math.hypot(outlet_row - row, outlet_col - col)
 
+                extra = {}
+                if surface:
+                    extra["surface"] = depth_map(
+                        dataset, elevation, basin, (outlet_row, outlet_col), **surface
+                    )
                 return {
+                    **extra,
                     "geometry": geojson_geometry,
                     "area_km2": round(area_km2, 6),
                     "area_hectares": round(area_km2 * 100, 4),
