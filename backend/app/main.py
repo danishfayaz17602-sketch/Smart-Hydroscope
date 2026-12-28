@@ -10,6 +10,7 @@ from app.schemas import (
     SCSCNResponse,
 )
 from app.services.geospatial import GeoJSONError, geodesic_catchment_measurements
+from app.services.dem import DEMError, analyse_dem_watershed, create_demo_dem
 from app.services.hydrology import runoff_volume_m3, scs_curve_number_runoff
 from app.services.rainfall import RainfallCSVError, analyse_rainfall_csv
 
@@ -141,3 +142,49 @@ def download_sample_rainfall() -> Response:
         media_type="text/csv",
         headers={"Content-Disposition": 'attachment; filename="hydroscope-sample-rainfall.csv"'},
     )
+
+
+
+@app.post("/api/v1/gis/dem/watershed")
+async def delineate_dem_watershed(
+    file: UploadFile = File(...),
+    outlet_longitude: float = 74.88,
+    outlet_latitude: float = 34.08,
+    snap_distance_cells: int = 3,
+) -> dict:
+    """Delineate a watershed from a projected metre-based GeoTIFF DEM."""
+    filename = (file.filename or "").lower()
+    if not filename.endswith((".tif", ".tiff")):
+        raise HTTPException(status_code=422, detail="Upload a GeoTIFF DEM (.tif or .tiff)")
+    try:
+        dem_bytes = await file.read(50 * 1024 * 1024 + 1)
+    finally:
+        await file.close()
+    if len(dem_bytes) > 50 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="DEM file must be 50 MB or smaller")
+    try:
+        return analyse_dem_watershed(
+            dem_bytes,
+            outlet_longitude=outlet_longitude,
+            outlet_latitude=outlet_latitude,
+            snap_distance_cells=snap_distance_cells,
+        )
+    except DEMError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/v1/gis/dem/demo")
+def demo_dem_watershed() -> dict:
+    """Run watershed delineation on a generated synthetic terrain raster."""
+    try:
+        dem_bytes, longitude, latitude = create_demo_dem()
+        result = analyse_dem_watershed(
+            dem_bytes,
+            outlet_longitude=longitude,
+            outlet_latitude=latitude,
+            snap_distance_cells=2,
+        )
+    except DEMError as exc:
+        raise HTTPException(status_code=500, detail=f"Synthetic DEM analysis failed: {exc}") from exc
+    result["dataset_label"] = "Synthetic DEM demonstration — not a surveyed terrain model"
+    return result
