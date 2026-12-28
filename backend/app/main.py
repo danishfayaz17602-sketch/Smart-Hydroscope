@@ -8,10 +8,13 @@ from app.schemas import (
     CatchmentAreaResponse,
     SCSCNRequest,
     SCSCNResponse,
+    HydrographRequest,
+    ScenarioRequest,
 )
 from app.services.geospatial import GeoJSONError, geodesic_catchment_measurements
 from app.services.dem import DEMError, analyse_dem_watershed, create_demo_dem
 from app.services.hydrology import runoff_volume_m3, scs_curve_number_runoff
+from app.services.hydrograph import HydrographError, generate_event_hydrograph, compare_rainfall_scenarios
 from app.services.rainfall import RainfallCSVError, analyse_rainfall_csv
 
 app = FastAPI(
@@ -188,3 +191,35 @@ def demo_dem_watershed() -> dict:
         raise HTTPException(status_code=500, detail=f"Synthetic DEM analysis failed: {exc}") from exc
     result["dataset_label"] = "Synthetic DEM demonstration — not a surveyed terrain model"
     return result
+
+
+
+@app.post("/api/v1/hydrology/hydrograph")
+def create_hydrograph(request: HydrographRequest) -> dict:
+    """Generate a direct-runoff event hydrograph from interval rainfall."""
+    try:
+        return generate_event_hydrograph(
+            [item.model_dump() for item in request.rainfall_series],
+            area_km2=request.area_km2,
+            curve_number=request.curve_number,
+            time_of_concentration_hr=request.time_of_concentration_hr,
+            initial_abstraction_ratio=request.initial_abstraction_ratio,
+        )
+    except HydrographError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/v1/hydrology/scenarios")
+def analyse_rainfall_scenarios(request: ScenarioRequest) -> dict:
+    """Compare peak discharge and runoff volume under rainfall-depth multipliers."""
+    try:
+        return compare_rainfall_scenarios(
+            [item.model_dump() for item in request.rainfall_series],
+            area_km2=request.area_km2,
+            curve_number=request.curve_number,
+            time_of_concentration_hr=request.time_of_concentration_hr,
+            multipliers=request.rainfall_multipliers,
+            initial_abstraction_ratio=request.initial_abstraction_ratio,
+        )
+    except HydrographError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
