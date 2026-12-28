@@ -63,6 +63,9 @@ export default function App() {
   const [runoff, setRunoff] = useState(null);
   const [runoffBusy, setRunoffBusy] = useState(false);
   const [geometry, setGeometry] = useState(null);
+  const [watershed, setWatershed] = useState(null);
+  const [watershedBusy, setWatershedBusy] = useState(false);
+  const [watershedResult, setWatershedResult] = useState(null);
   const [areaResult, setAreaResult] = useState(null);
   const [mapBusy, setMapBusy] = useState(false);
   const [error, setError] = useState("");
@@ -141,6 +144,53 @@ export default function App() {
     }
   }
 
+  async function loadDemoWatershed() {
+    setError("");
+    setNotice("");
+    setWatershedBusy(true);
+    try {
+      const response = await fetch("/api/v1/gis/dem/demo");
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof payload.detail === "string" ? payload.detail : "DEM demo analysis failed.");
+      setWatershed(payload.geometry);
+      setWatershedResult(payload);
+      setNotice("Synthetic DEM watershed delineated. This is illustrative terrain, not a surveyed watershed.");
+    } catch (err) {
+      setError(err.message || "Unable to run DEM demo.");
+    } finally {
+      setWatershedBusy(false);
+    }
+  }
+
+  async function analyseDemFile(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setError("");
+    setNotice("");
+    setWatershedBusy(true);
+    try {
+      if (file.size > 50 * 1024 * 1024) throw new Error("DEM GeoTIFF must be 50 MB or smaller.");
+      const form = new FormData();
+      form.append("file", file);
+      const query = new URLSearchParams({
+        outlet_longitude: "74.88",
+        outlet_latitude: "34.08",
+        snap_distance_cells: "3",
+      });
+      const response = await fetch(`/api/v1/gis/dem/watershed?${query}`, { method: "POST", body: form });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof payload.detail === "string" ? payload.detail : "DEM watershed analysis failed.");
+      setWatershed(payload.geometry);
+      setWatershedResult(payload);
+      setNotice("DEM watershed delineation completed. Review the raster resolution and outlet assumptions.");
+    } catch (err) {
+      setError(err.message || "Unable to analyse DEM.");
+    } finally {
+      setWatershedBusy(false);
+      event.target.value = "";
+    }
+  }
+
   async function loadGeometry(geojson) {
     setError("");
     setNotice("");
@@ -179,6 +229,7 @@ export default function App() {
       status: "Decision-support estimate; not a validated flood forecast.",
       runoff_analysis: runoff,
       catchment_analysis: areaResult,
+      watershed_analysis: watershedResult,
       rainfall_analysis: rainfallAnalysis,
     };
     const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
@@ -375,11 +426,29 @@ export default function App() {
                 <input type="file" accept=".json,.geojson,application/geo+json,application/json" onChange={handleFile} hidden />
               </label>
             </div>
-            <CatchmentMap geometry={geometry?.type === "Feature" ? geometry.geometry : geometry} />
+            <CatchmentMap geometry={geometry?.type === "Feature" ? geometry.geometry : geometry} watershed={watershed} />
             <div className="map-footer">
-              <span>{mapBusy ? "Analysing geometry…" : areaResult ? "WGS84 geodesic measurement" : "Awaiting GeoJSON boundary"}</span>
+              <span>{watershedBusy ? "Processing DEM…" : watershed ? "DEM-derived watershed displayed" : mapBusy ? "Analysing geometry…" : areaResult ? "WGS84 geodesic measurement" : "Awaiting boundary or DEM"}</span>
               <button className="text-button" onClick={() => loadGeometry(SAMPLE_GEOJSON)} disabled={mapBusy}>Load sample boundary</button>
             </div>
+            <div className="dem-actions">
+              <button className="text-button" type="button" onClick={loadDemoWatershed} disabled={watershedBusy}>
+                {watershedBusy ? "Processing…" : "Run synthetic DEM demo"}
+              </button>
+              <label className="upload-button">
+                <FileJson size={14} /> Upload DEM GeoTIFF
+                <input type="file" accept=".tif,.tiff,image/tiff" onChange={analyseDemFile} hidden disabled={watershedBusy} />
+              </label>
+            </div>
+            {watershedResult && (
+              <div className="dem-summary">
+                {watershedResult.dataset_label && <div className="dataset-label"><ShieldCheck size={13} /> {watershedResult.dataset_label}</div>}
+                <div><span>DELINEATED AREA</span><b>{watershedResult.area_km2.toFixed(3)} km²</b></div>
+                <div><span>CONTRIBUTING CELLS</span><b>{watershedResult.watershed_cells.toLocaleString("en-IN")}</b></div>
+                <div><span>OUTLET ACCUMULATION</span><b>{watershedResult.outlet_flow_accumulation_cells.toLocaleString("en-IN")} cells</b></div>
+                <p className="small-note">D8 flow routing · {watershedResult.cell_area_m2.toFixed(0)} m² cells · snapped outlet {watershedResult.snap_distance_cells.toFixed(1)} cells from requested point.</p>
+              </div>
+            )}
             {areaResult && (
               <div className="area-summary">
                 <div><span>AREA</span><b>{areaResult.area_km2.toFixed(4)} km²</b></div>
