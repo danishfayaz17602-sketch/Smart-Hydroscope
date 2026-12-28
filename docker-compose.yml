@@ -21,7 +21,7 @@ services:
       context: ./backend
     container_name: hydroscope-api
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-hydroscope}:${POSTGRES_PASSWORD:-hydroscope-local}@database:5432/${POSTGRES_DB:-hydroscope}
     depends_on:
@@ -39,7 +39,7 @@ services:
       context: ./frontend
     container_name: hydroscope-frontend
     ports:
-      - "5173:80"
+      - "127.0.0.1:5173:80"
     depends_on:
       api:
         condition: service_healthy
