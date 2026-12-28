@@ -23,10 +23,18 @@ def _extract_geometry(payload: dict[str, Any]) -> dict[str, Any]:
     return payload
 
 
+def _ring_measurements(coordinates: Any) -> tuple[float, float]:
+    """Return absolute geodesic ring area (m²) and perimeter (m)."""
+    longitudes, latitudes = zip(*[(point[0], point[1]) for point in coordinates])
+    area_m2, perimeter_m = _GEOD.polygon_area_perimeter(longitudes, latitudes)
+    return abs(area_m2), perimeter_m
+
+
 def geodesic_catchment_measurements(payload: dict[str, Any]) -> dict[str, float | str]:
     """Measure Polygon/MultiPolygon area and perimeter on the WGS84 ellipsoid.
 
     Input coordinates are assumed to be longitude, latitude in EPSG:4326.
+    Interior rings are subtracted from area and included in perimeter.
     """
     geometry_json = _extract_geometry(payload)
     try:
@@ -41,22 +49,30 @@ def geodesic_catchment_measurements(payload: dict[str, Any]) -> dict[str, float 
     if not geom.is_valid:
         raise GeoJSONError(f"Invalid polygon: {explain_validity(geom)}")
 
+    min_lon, min_lat, max_lon, max_lat = geom.bounds
+    if min_lon < -180 or max_lon > 180 or min_lat < -90 or max_lat > 90:
+        raise GeoJSONError("Coordinates must be WGS84 longitude/latitude (EPSG:4326)")
+
     polygons = [geom] if geom.geom_type == "Polygon" else list(geom.geoms)
-    area_m2 = 0.0
+    net_area_m2 = 0.0
     perimeter_m = 0.0
 
     for polygon in polygons:
-        # abs() handles either ring orientation; holes are included in net area.
-        polygon_area, polygon_perimeter = _GEOD.geometry_area_perimeter(polygon)
-        area_m2 += abs(polygon_area)
-        perimeter_m += polygon_perimeter
+        exterior_area, exterior_perimeter = _ring_measurements(polygon.exterior.coords)
+        net_area_m2 += exterior_area
+        perimeter_m += exterior_perimeter
 
-    if area_m2 <= 0:
-        raise GeoJSONError("Polygon area must be greater than zero")
+        for interior in polygon.interiors:
+            hole_area, hole_perimeter = _ring_measurements(interior.coords)
+            net_area_m2 -= hole_area
+            perimeter_m += hole_perimeter
+
+    if net_area_m2 <= 0:
+        raise GeoJSONError("Net polygon area must be greater than zero")
 
     return {
         "geometry_type": geom.geom_type,
-        "area_km2": area_m2 / 1_000_000.0,
-        "area_hectares": area_m2 / 10_000.0,
+        "area_km2": net_area_m2 / 1_000_000.0,
+        "area_hectares": net_area_m2 / 10_000.0,
         "perimeter_km": perimeter_m / 1000.0,
     }
