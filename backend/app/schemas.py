@@ -82,3 +82,8 @@ class ScenarioRequest(HydrographRequest):
         if len(set(values)) != len(values):
             raise ValueError("Rainfall multipliers must be unique")
         return values
+
+
+class AnalysisSaveRequest(BaseModel):
+    analysis_type: Literal["rainfall", "runoff", "catchment", "watershed", "hydrograph", "scenario", "combined"]
+    payload: dict[str, Any]
