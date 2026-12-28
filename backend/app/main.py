@@ -1,6 +1,6 @@
 """HydroScope FastAPI application."""
 from fastapi import FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import Response
+from fastapi.responses import Response\nimport json
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.schemas import (
@@ -223,3 +223,26 @@ def analyse_rainfall_scenarios(request: ScenarioRequest) -> dict:
         )
     except HydrographError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+
+@app.post("/api/v1/history", status_code=201)
+def save_analysis_snapshot(request: AnalysisSaveRequest) -> dict:
+    """Persist an analysis snapshot when DATABASE_URL is configured."""
+    if len(json.dumps(request.payload, separators=(",", ":"))) > 1_000_000:
+        raise HTTPException(status_code=413, detail="Analysis snapshot must be 1 MB or smaller")
+    try:
+        return save_analysis(request.analysis_type, request.payload)
+    except PersistenceUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/api/v1/history")
+def get_analysis_history(limit: int = 20) -> dict:
+    """List the most recent saved analyses."""
+    if not 1 <= limit <= 100:
+        raise HTTPException(status_code=422, detail="limit must be between 1 and 100")
+    try:
+        return {"items": list_analyses(limit), "count": len(list_analyses(limit))}
+    except PersistenceUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
