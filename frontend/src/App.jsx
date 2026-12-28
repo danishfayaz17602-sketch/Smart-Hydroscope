@@ -66,6 +66,9 @@ export default function App() {
   const [watershed, setWatershed] = useState(null);
   const [watershedBusy, setWatershedBusy] = useState(false);
   const [watershedResult, setWatershedResult] = useState(null);
+  const [outletLongitude, setOutletLongitude] = useState("74.88");
+  const [outletLatitude, setOutletLatitude] = useState("34.08");
+  const [snapDistance, setSnapDistance] = useState("3");
   const [areaResult, setAreaResult] = useState(null);
   const [mapBusy, setMapBusy] = useState(false);
   const [error, setError] = useState("");
@@ -173,9 +176,9 @@ export default function App() {
       const form = new FormData();
       form.append("file", file);
       const query = new URLSearchParams({
-        outlet_longitude: "74.88",
-        outlet_latitude: "34.08",
-        snap_distance_cells: "3",
+        outlet_longitude: outletLongitude,
+        outlet_latitude: outletLatitude,
+        snap_distance_cells: snapDistance,
       });
       const response = await fetch(`/api/v1/gis/dem/watershed?${query}`, { method: "POST", body: form });
       const payload = await response.json().catch(() => ({}));
@@ -430,6 +433,11 @@ export default function App() {
             <div className="map-footer">
               <span>{watershedBusy ? "Processing DEM…" : watershed ? "DEM-derived watershed displayed" : mapBusy ? "Analysing geometry…" : areaResult ? "WGS84 geodesic measurement" : "Awaiting boundary or DEM"}</span>
               <button className="text-button" onClick={() => loadGeometry(SAMPLE_GEOJSON)} disabled={mapBusy}>Load sample boundary</button>
+            </div>
+            <div className="dem-inputs">
+              <label>Outlet longitude <input type="number" min="-180" max="180" step="any" value={outletLongitude} onChange={(event) => setOutletLongitude(event.target.value)} /></label>
+              <label>Outlet latitude <input type="number" min="-90" max="90" step="any" value={outletLatitude} onChange={(event) => setOutletLatitude(event.target.value)} /></label>
+              <label>Snap radius <input type="number" min="0" max="10" step="1" value={snapDistance} onChange={(event) => setSnapDistance(event.target.value)} /></label>
             </div>
             <div className="dem-actions">
               <button className="text-button" type="button" onClick={loadDemoWatershed} disabled={watershedBusy}>
