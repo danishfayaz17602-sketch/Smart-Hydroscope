@@ -74,6 +74,10 @@ export default function App() {
     () => runoff ? Math.max(0, Math.min(100, runoff.runoff_fraction * 100)) : 0,
     [runoff],
   );
+  const maxDailyRainfall = useMemo(
+    () => Math.max(...(rainfallAnalysis?.daily_totals || []).map((day) => day.rainfall_mm), 0.001),
+    [rainfallAnalysis],
+  );
 
   async function calculateRunoff(event) {
     event.preventDefault();
@@ -281,18 +285,15 @@ export default function App() {
                 <b>{rainfallAnalysis.irregular_interval_count} irregular intervals</b>
               </div>
               <div className="rainfall-chart" aria-label="Daily rainfall totals">
-                {rainfallAnalysis.daily_totals.map((item) => {
-                  const maxDaily = Math.max(...rainfallAnalysis.daily_totals.map((day) => day.rainfall_mm), 0.001);
-                  return (
-                    <div className="rainfall-bar-column" key={item.date}>
-                      <b>{item.rainfall_mm.toFixed(1)} mm</b>
-                      <div className="rainfall-bar-track">
-                        <div className="rainfall-bar" style={{ height: `${Math.max(3, item.rainfall_mm / maxDaily * 100)}%` }} />
-                      </div>
-                      <span>{item.date}</span>
+                {rainfallAnalysis.daily_totals.slice(0, 14).map((item) => (
+                  <div className="rainfall-bar-column" key={item.date}>
+                    <b>{item.rainfall_mm.toFixed(1)} mm</b>
+                    <div className="rainfall-bar-track">
+                      <div className="rainfall-bar" style={{ height: `${Math.max(3, item.rainfall_mm / maxDailyRainfall * 100)}%` }} />
                     </div>
-                  );
-                })}
+                    <span>{item.date}</span>
+                  </div>
+                ))}
               </div>
               <div className="rainfall-table-wrap">
                 <table className="rainfall-table">
