@@ -75,6 +75,8 @@ export default function App() {
   const [notice, setNotice] = useState("");
   const [rainfallAnalysis, setRainfallAnalysis] = useState(null);
   const [rainfallBusy, setRainfallBusy] = useState(false);\n  const [hydrograph, setHydrograph] = useState(null);\n  const [scenarios, setScenarios] = useState(null);\n  const [hydrographBusy, setHydrographBusy] = useState(false);\n  const [timeOfConcentration, setTimeOfConcentration] = useState("3");
+  const [history, setHistory] = useState([]);
+  const [historyBusy, setHistoryBusy] = useState(false);
 
   const runoffPercent = useMemo(
     () => runoff ? Math.max(0, Math.min(100, runoff.runoff_fraction * 100)) : 0,
@@ -254,11 +256,58 @@ export default function App() {
     event.target.value = "";
   }
 
+  async function saveAnalysisHistory() {
+    const payload = {
+      generated_at: new Date().toISOString(),
+      rainfall_analysis: rainfallAnalysis,
+      runoff_analysis: runoff,
+      catchment_analysis: areaResult,
+      watershed_analysis: watershedResult,
+      hydrograph_analysis: hydrograph,
+      rainfall_scenarios: scenarios,
+    };
+    if (!Object.values(payload).some((value) => value != null)) {
+      setError("There is no analysis to save yet.");
+      return;
+    }
+    setHistoryBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await apiPost("/api/v1/history", { analysis_type: "combined", payload });
+      const response = await fetch("/api/v1/history?limit=10");
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.detail || "Unable to refresh saved analysis history.");
+      setHistory(result.items || []);
+      setNotice("Analysis snapshot saved to the configured PostGIS database.");
+    } catch (err) {
+      setError(err.message || "Unable to save analysis history.");
+    } finally {
+      setHistoryBusy(false);
+    }
+  }
+
+  async function loadAnalysisHistory() {
+    setHistoryBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/v1/history?limit=10");
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.detail || "Unable to load analysis history.");
+      setHistory(result.items || []);
+      setNotice(`Loaded ${result.count || 0} saved analysis snapshots.`);
+    } catch (err) {
+      setError(err.message || "Unable to load analysis history.");
+    } finally {
+      setHistoryBusy(false);
+    }
+  }
+
   function exportResults() {
     if (!runoff && !areaResult && !rainfallAnalysis && !watershedResult) return;
     const report = {
       generated_at: new Date().toISOString(),
-      platform: "HydroScope MVP",
+      platform: "HydroScope MVP 0.3.0",
       status: "Decision-support estimate; not a validated flood forecast.",
       runoff_analysis: runoff,
       catchment_analysis: areaResult,
@@ -308,10 +357,26 @@ export default function App() {
             <h1>Watershed overview</h1>
             <p>Explore catchment geometry and estimate event runoff using transparent engineering methods.</p>
           </div>
-          <button className="export-button" onClick={exportResults} disabled={!runoff && !areaResult && !rainfallAnalysis && !watershedResult}>
-            <ArrowDownToLine size={16} /> Export analysis
-          </button>
+          <div className="heading-actions">
+            <button className="text-button" type="button" onClick={loadAnalysisHistory} disabled={historyBusy}>{historyBusy ? "Loading…" : "Analysis history"}</button>
+            <button className="text-button" type="button" onClick={saveAnalysisHistory} disabled={historyBusy || (!runoff && !areaResult && !rainfallAnalysis && !watershedResult && !hydrograph && !scenarios)}>{historyBusy ? "Saving…" : "Save snapshot"}</button>
+            <button className="export-button" onClick={exportResults} disabled={!runoff && !areaResult && !rainfallAnalysis && !watershedResult && !hydrograph && !scenarios}>
+              <ArrowDownToLine size={16} /> Export analysis
+            </button>
+          </div>
         </section>
+
+        {history.length > 0 && (
+          <section className="history-strip">
+            <div><b>Saved analysis history</b><span>{history.length} most recent snapshots</span></div>
+            {history.slice(0, 5).map((item) => (
+              <div className="history-item" key={item.id}>
+                <span>#{item.id} · {item.analysis_type}</span>
+                <time>{new Date(item.created_at).toLocaleString()}</time>
+              </div>
+            ))}
+          </section>
+        )}
 
         {(error || notice) && (
           <div className={error ? "alert error-alert" : "alert success-alert"}>
